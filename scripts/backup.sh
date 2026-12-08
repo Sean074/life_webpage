@@ -16,6 +16,15 @@ else
     echo "$(date -Iseconds) WARNING: $src not found, skipping"
 fi
 
+# Blog posts are plain files written by the site; copy the whole directory.
+if [ -d "$DATA_DIR/posts" ]; then
+    rm -rf "$BACKUP_DIR/posts"
+    cp -R "$DATA_DIR/posts" "$BACKUP_DIR/posts"
+    echo "$(date -Iseconds) backed up posts/"
+else
+    echo "$(date -Iseconds) WARNING: $DATA_DIR/posts not found, skipping"
+fi
+
 # Prune backup directories older than RETENTION_DAYS
 find "$DATA_DIR/backups" -maxdepth 1 -type d -name '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' \
     -mtime +"$RETENTION_DAYS" -exec rm -rf {} +

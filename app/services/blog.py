@@ -2,9 +2,33 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
+from pathlib import Path
 from typing import Optional
 
-POSTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "content", "posts")
+_ROOT = Path(__file__).resolve().parents[2]
+
+# Posts live on the persistent data volume: the site writes them (new/edit/delete),
+# and anything written outside data/ is discarded when the container is replaced.
+POSTS_DIR = str(_ROOT / "data" / "posts")
+# The posts tracked in git. Only used to fill POSTS_DIR the first time it is created.
+SEED_DIR = str(_ROOT / "content" / "posts")
+
+
+def ensure_posts_dir() -> None:
+    """Create POSTS_DIR on first run and copy the seed posts into it.
+
+    Seeding happens only when the directory does not exist yet, so a post deleted
+    or edited through the site is never brought back or overwritten by a deploy.
+    """
+    if os.path.isdir(POSTS_DIR):
+        return
+    os.makedirs(POSTS_DIR)
+    if not os.path.isdir(SEED_DIR):
+        return
+    for fname in sorted(os.listdir(SEED_DIR)):
+        if fname.endswith(".md"):
+            shutil.copy2(os.path.join(SEED_DIR, fname), os.path.join(POSTS_DIR, fname))
 
 
 def _parse_frontmatter(raw: str) -> tuple:

@@ -156,6 +156,18 @@ All UI references below mean **https://app.dokploy.com**.
 
 ---
 
+### Blog posts
+
+Posts are stored in `/app/data/posts/` on the data volume (`/var/lib/dokploy/volumes/life-data/posts/` on the host), so posts written or edited on the site survive redeploys. The posts in git (`content/posts/`) are a seed: the app copies them into `data/posts/` once, when that directory does not exist yet, and never again.
+
+To add a post from a file instead of the site, copy it onto the volume:
+
+```bash
+scp my-post.md root@<server-ip>:/var/lib/dokploy/volumes/life-data/posts/
+```
+
+---
+
 ### Backups
 
 Nightly backups run via `scripts/backup.sh`, which uses the SQLite online backup API (`sqlite3 .backup`) — safe while the database is being written. **Never use plain `cp` on a live SQLite file.**
@@ -164,7 +176,10 @@ Each backup is written to a dated directory inside the data volume:
 ```
 /var/lib/dokploy/volumes/life-data/backups/YYYY-MM-DD/
   app.db
+  posts/        # blog posts (Markdown files)
 ```
+
+Gallery images (`data/images/`) are **not** in the dated backups; they are only covered by a full `rsync` of the data volume.
 
 Backups older than 7 days are pruned automatically.
 
@@ -201,6 +216,10 @@ This runs every Sunday at 09:00 and mirrors only the `backups/` subdirectory (no
 2. Copy the desired file into `/app/data/` inside the container:
    ```bash
    docker exec <container-id> cp /app/data/backups/YYYY-MM-DD/app.db /app/data/app.db
+   ```
+   To restore blog posts as well:
+   ```bash
+   docker exec <container-id> cp -R /app/data/backups/YYYY-MM-DD/posts/. /app/data/posts/
    ```
 3. Restart the container: Dokploy UI → application → **Restart**
 

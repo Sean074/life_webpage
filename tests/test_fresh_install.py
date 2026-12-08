@@ -39,5 +39,5 @@ def test_app_serves_files_from_any_cwd(app_env, monkeypatch, tmp_path):
         assert home.status_code == 200 and "text/html" in home.headers["content-type"]
         blog = c.get("/blog")
         assert blog.status_code == 200
-        assert "building-this-site" in blog.text  # a post from content/posts/, found without the CWD
+        assert "building-this-site" in blog.text  # seeded from content/posts/, found without the CWD
         assert c.get("/art/does-not-exist.jpg").status_code == 404

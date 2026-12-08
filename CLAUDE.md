@@ -94,9 +94,9 @@ app/
   templates/          # Jinja2 HTML
   static/             # CSS, JS, images
 content/
-  posts/              # Markdown files with YAML frontmatter
+  posts/              # Seed posts — copied to data/posts/ on first run only
   art/                # Image assets
-data/                 # SQLite DB and financial data files (never commit)
+data/                 # SQLite DB, images, blog posts (data/posts/) and financial data files (never commit)
 docs/
   visual_style.md     # Required UI standard
   auth_standard.md    # Required auth standard
@@ -135,7 +135,7 @@ Do this before ending the session — never leave a finished task unmarked or si
 
 ## Feature Rules
 
-**Blog:** Posts are Markdown in `content/posts/` with frontmatter (`title`, `date`, `tags`, `draft`). `draft: true` posts never render publicly. `GET /blog` lists all published posts (title, date, tags), most recent first. The landing page (`/`) shows the 3 most recent published posts. `GET /blog/<slug>` renders Markdown at 65ch measure. Routes: `GET /blog`, `GET /blog/<slug>` (public). `POST /blog/new`, `POST /blog/<slug>/edit`, `POST /blog/<slug>/delete` (admin only).
+**Blog:** Posts are Markdown in `data/posts/` (the persistent volume) with frontmatter (`title`, `date`, `tags`, `draft`). The site writes them, so they must never live outside `data/` — anything else is discarded on redeploy. `content/posts/` in git is only a seed: it is copied into `data/posts/` once, when that directory is first created, and is never re-applied (so edits and deletes made on the site stick). `draft: true` posts never render publicly. `GET /blog` lists all published posts (title, date, tags), most recent first. The landing page (`/`) shows the 3 most recent published posts. `GET /blog/<slug>` renders Markdown at 65ch measure. Routes: `GET /blog`, `GET /blog/<slug>` (public). `POST /blog/new`, `POST /blog/<slug>/edit`, `POST /blog/<slug>/delete` (admin only).
 
 **Gallery:** Images referenced by path in DB. Lazy-load; never ship full-resolution to browser. `GET /gallery` is public. Upload routes are admin only.
 
