@@ -147,4 +147,68 @@
 <p class="meta">Tap a day to log or correct it.</p>
 {% endif %}
 
+<!-- ── Trends ──────────────────────────────────────── -->
+{% macro dir(d) %}{% if d == 'up' %}<span class="trend-dir" title="up on the week before">&uarr;</span>{% elif d == 'down' %}<span class="trend-dir" title="down on the week before">&darr;</span>{% endif %}{% endmacro %}
+<h2 class="trend-heading">Last {{ trend_rows|length }} weeks</h2>
+<div class="table-scroll">
+<table class="week-table trend-table">
+  <thead>
+    <tr>
+      <th>Week</th>
+      <th class="numeric">Exer.</th>
+      <th class="numeric">Drinks</th>
+      <th class="numeric">TV</th>
+      <th class="numeric">Days</th>
+      <th class="numeric">Spent</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in trend_rows %}
+    <tr>
+      <td>{{ row.label }}</td>
+      {% if row.has_log %}
+      <td class="numeric">{{ dir(row.exercise_dir) }}{{ row.exercise }}</td>
+      <td class="numeric">{{ dir(row.drinks_dir) }}{{ row.drinks }}</td>
+      <td class="numeric">{{ dir(row.tv_dir) }}{{ row.tv }}</td>
+      {% else %}
+      <td class="numeric week-missing" colspan="3">not logged</td>
+      {% endif %}
+      <td class="numeric{% if not row.has_log %} week-missing{% endif %}">{{ row.logged }}</td>
+      <td class="numeric">{{ dir(row.spend_dir) }}${{ "%.0f"|format(row.spend) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="meta">Weekly totals, Monday to Sunday. Days is days logged; Spent is discretionary. Arrows compare with the week before (health columns only when both weeks are fully logged).</p>
+
+<h2 class="trend-heading">Last {{ month_rows|length }} months</h2>
+<table class="week-table trend-table">
+  <thead>
+    <tr>
+      <th>Month</th>
+      <th class="numeric">Spent</th>
+      <th class="numeric">Budget</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in month_rows %}
+    <tr>
+      <td>{{ row.label }}{% if row.current %} <span class="meta">so far</span>{% endif %}</td>
+      <td class="numeric">${{ "%.0f"|format(row.spent) }}</td>
+      {% if row.diff is none %}
+      <td class="numeric week-missing">no budget set</td>
+      {% elif row.diff < 0 %}
+      <td class="numeric budget-over">! ${{ "%.0f"|format(-row.diff) }} over</td>
+      {% else %}
+      <td class="numeric">${{ "%.0f"|format(row.diff) }} under</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if budget.budget %}
+<p class="meta">Every month is measured against the current budget of ${{ "%.0f"|format(budget.budget) }}.</p>
+{% endif %}
+
 {% endblock %}

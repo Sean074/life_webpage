@@ -247,3 +247,99 @@ def test_non_admin_sees_no_forms_and_cannot_post(client, app_env, monkeypatch):
     client.cookies.set("csrf_token", "abc")
     client.post("/today/budget", data={"csrf_token": "abc", "amount": "5"})
     assert _query(app_env, "SELECT COUNT(*) FROM settings") == [(0,)]
+
+
+# --- trends -------------------------------------------------------------------
+
+def _days(start: date, count: int, exercise: float, drinks: int, tv: float) -> list[dict]:
+    return [{"date": (start + timedelta(days=i)).isoformat(), "exercise_hours": exercise,
+             "drinks": drinks, "tv_hours": tv} for i in range(count)]
+
+
+def test_week_start_is_monday():
+    assert TODAY.weekday() == 1                                   # 8 Dec 2026 is a Tuesday
+    assert svc.week_start(TODAY) == date(2026, 12, 7)
+    assert svc.week_start(date(2026, 12, 13)) == date(2026, 12, 7)   # Sunday closes the week
+    assert svc.week_start(date(2026, 12, 14)) == date(2026, 12, 14)
+    assert svc.trend_start(TODAY) == date(2026, 10, 19)           # 7 weeks before 7 Dec
+
+
+def test_weekly_trends_totals_and_directions():
+    records = (
+        _days(date(2026, 10, 18), 1, 9, 9, 9)          # the day before the window: ignored
+        + _days(date(2026, 11, 16), 5, 1.0, 1, 1.0)    # 5 of 7 days logged
+        + _days(date(2026, 11, 23), 7, 1.0, 2, 0.0)    # full week: 7h, 14 drinks, no TV
+        + _days(date(2026, 11, 30), 7, 0.5, 1, 1.0)    # full week: 3.5h, 7 drinks, 7h TV
+        + _days(date(2026, 12, 7), 2, 0.5, 0, 2.0)     # this week so far: Mon + Tue
+    )
+    spend = [
+        {"date": "2026-11-23", "total": 80.0},
+        {"date": "2026-11-30", "total": 40.0},
+        {"date": "2026-12-06", "total": 10.0},         # Sunday belongs to the week of 30 Nov
+        {"date": "2026-12-08", "total": 25.0},
+    ]
+    rows = svc.weekly_trends(TODAY, records, spend)
+    assert [r["label"] for r in rows] == [
+        "This week", "30 Nov", "23 Nov", "16 Nov", "9 Nov", "2 Nov", "26 Oct", "19 Oct"]
+
+    this_week, last_week, week_23, week_16, week_9 = rows[:5]
+
+    assert (this_week["exercise"], this_week["drinks"], this_week["tv"]) == ("1h", "0", "4h")
+    assert this_week["logged"] == "2/2"                # only two days of this week have happened
+    assert this_week["spend"] == pytest.approx(25.0)
+    assert this_week["exercise_dir"] == this_week["spend_dir"] == ""   # week not over: no arrows
+
+    assert (last_week["exercise"], last_week["drinks"], last_week["tv"]) == ("3.5h", "7", "7h")
+    assert last_week["logged"] == "7/7"
+    assert last_week["spend"] == pytest.approx(50.0)
+    assert (last_week["exercise_dir"], last_week["drinks_dir"], last_week["tv_dir"]) == ("down", "down", "up")
+    assert last_week["spend_dir"] == "down"            # 50 against 80
+
+    assert (week_23["exercise"], week_23["drinks"], week_23["tv"]) == ("7h", "14", "0")
+    # the week before has only 5 days logged, so a health comparison would mislead
+    assert (week_23["exercise_dir"], week_23["drinks_dir"], week_23["tv_dir"]) == ("", "", "")
+    assert week_23["spend_dir"] == "up"                # 80 against 0
+
+    assert week_16["logged"] == "5/7" and week_16["drinks"] == "5"
+    assert week_9["has_log"] is False and week_9["logged"] == "0/7"
+    assert rows[-1]["spend_dir"] == ""                 # oldest week has nothing before it
+
+
+def test_month_history_measures_against_current_budget():
+    spent = {"2027-01-01": 120.0, "2026-12-01": 260.0, "2026-11-01": 200.0}
+    calls = []
+
+    def spend_between(start, end):
+        calls.append((start, end))
+        return spent.get(start, 0.0)
+
+    rows = svc.month_history(date(2027, 1, 15), 200.0, spend_between)
+    assert [r["label"] for r in rows] == [
+        "Jan 2027", "Dec 2026", "Nov 2026", "Oct 2026", "Sep 2026", "Aug 2026"]
+    assert calls[:3] == [("2027-01-01", "2027-02-01"), ("2026-12-01", "2027-01-01"),
+                         ("2026-11-01", "2026-12-01")]
+    assert [r["diff"] for r in rows[:3]] == [pytest.approx(80.0), pytest.approx(-60.0), pytest.approx(0.0)]
+    assert rows[0]["current"] is True and rows[1]["current"] is False
+
+    assert all(r["diff"] is None for r in svc.month_history(date(2027, 1, 15), None, spend_between))
+
+
+def test_page_shows_trends(admin, app_env):
+    token = _token(admin)
+    admin.post("/today/budget", data={"csrf_token": token, "amount": "200"})
+    # last full week (30 Nov - 6 Dec): one discretionary and one essentials expense
+    _execute(app_env, "INSERT INTO transactions (date, amount, category) VALUES ('2026-12-02', 60, 'eating out')")
+    _execute(app_env, "INSERT INTO transactions (date, amount, category) VALUES ('2026-12-02', 500, 'essentials')")
+    _execute(app_env, "INSERT INTO transactions (date, amount, category) VALUES ('2026-11-10', 230, 'shopping')")
+    _execute(app_env, "INSERT INTO health_records (date, exercise_hours, drinks, tv_hours) "
+                      "VALUES ('2026-12-03', 1.5, 3, 2)")
+
+    html = admin.get("/today").text
+    assert "Last 8 weeks" in html and "Last 6 months" in html
+    row = re.search(r"<td>30 Nov</td>(.*?)</tr>", html, re.S).group(1)
+    assert ">1.5h<" in row and ">3<" in row and ">2h<" in row and ">1/7<" in row
+    assert "$60<" in row                               # essentials are not counted
+    december = re.search(r"<td>Dec 2026.*?</tr>", html, re.S).group(0)
+    assert "$60<" in december and "$140 under" in december
+    november = re.search(r"<td>Nov 2026.*?</tr>", html, re.S).group(0)
+    assert "$230<" in november and "! $30 over" in november

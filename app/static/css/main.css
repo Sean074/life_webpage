@@ -979,6 +979,32 @@ canvas {
   color: var(--muted);
 }
 
+.trend-table td,
+.trend-table th {
+  white-space: nowrap;
+}
+
+.trend-dir {
+  color: var(--muted);
+  margin-right: 0.2em;
+}
+
+.trend-heading {
+  margin-top: 2rem;
+}
+
+@media (max-width: 600px) {
+  .trend-table {
+    font-size: 0.8125rem;
+  }
+
+  .trend-table td,
+  .trend-table th {
+    padding-left: 0.3rem;
+    padding-right: 0.3rem;
+  }
+}
+
 /* Projects (brochure pages) */
 
 .project-page h2 {
