@@ -25,6 +25,13 @@ else
     echo "$(date -Iseconds) WARNING: $DATA_DIR/posts not found, skipping"
 fi
 
+# Images embedded in blog posts (uploaded from the post editor).
+if [ -d "$DATA_DIR/blog-images" ]; then
+    rm -rf "$BACKUP_DIR/blog-images"
+    cp -R "$DATA_DIR/blog-images" "$BACKUP_DIR/blog-images"
+    echo "$(date -Iseconds) backed up blog-images/"
+fi
+
 # Prune backup directories older than RETENTION_DAYS
 find "$DATA_DIR/backups" -maxdepth 1 -type d -name '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' \
     -mtime +"$RETENTION_DAYS" -exec rm -rf {} +

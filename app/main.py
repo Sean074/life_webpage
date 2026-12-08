@@ -25,6 +25,7 @@ from app.routes.health import router as health_router
 from app.routes.today import router as today_router
 from app.routes.projects import router as projects_router
 from app.services import blog as blog_service
+from app.services import blog_images
 from app.services.blog import get_recent_posts
 from app.templates_config import templates
 
@@ -39,6 +40,7 @@ async def lifespan(app: FastAPI):
     check_secret_key()
     _IMAGES_DIR.mkdir(parents=True, exist_ok=True)  # gitignored; absent on a fresh install
     blog_service.ensure_posts_dir()  # data/posts, seeded once from content/posts
+    blog_images.IMAGES_DIR.mkdir(parents=True, exist_ok=True)
     expenses_model.init_db()
     health_model.init_db()
     wealth_model.init_db(seed_accounts=wealth_svc.latest_accounts_from_csv())
@@ -51,6 +53,7 @@ app = FastAPI(lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=_ROOT / "app" / "static"), name="static")
 # check_dir=False: the directory is created in lifespan(), which runs after this module is imported.
 app.mount("/art", StaticFiles(directory=_IMAGES_DIR, check_dir=False), name="art")
+app.mount(blog_images.URL_PREFIX, StaticFiles(directory=blog_images.IMAGES_DIR, check_dir=False), name="blog-media")
 app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(blog_router)

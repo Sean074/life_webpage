@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Edit Post — Sean O'Meara{% endblock %}
 
+{% block main_class %}container-wide{% endblock %}
+
 {% block content %}
 <div class="blog-new">
   <p class="meta"><a href="/blog/{{ post.slug }}">&larr; Back to post</a></p>
@@ -29,11 +31,8 @@
       <input type="text" id="tags" name="tags" value="{{ values.tags if values else post.tags }}">
     </div>
 
-    <div class="form-row">
-      <label for="body">Body <span class="meta">(Markdown)</span></label>
-      <textarea id="body" name="body" rows="20">{{ values.body if values else post.body }}</textarea>
-      {% if errors.body %}<p class="field-error">{{ errors.body }}</p>{% endif %}
-    </div>
+    {% set body_value = values.body if values else post.body %}
+    {% include "blog/_editor.html" %}
 
     <div class="form-row">
       <label>
@@ -54,4 +53,5 @@
     <button type="submit" class="btn btn-danger" onclick="return confirm('Permanently delete this post?')">Delete post</button>
   </form>
 </div>
+<script src="/static/js/blog-editor.js"></script>
 {% endblock %}

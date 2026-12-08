@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% block title %}New Post — Sean O'Meara{% endblock %}
 
+{% block main_class %}container-wide{% endblock %}
+
 {% block content %}
 <div class="blog-new">
   <p class="meta"><a href="/blog">&larr; Blog</a></p>
@@ -35,15 +37,13 @@
       <input type="text" id="tags" name="tags" value="{{ values.tags if values else '' }}" placeholder="python, web, tools">
     </div>
 
-    <div class="form-row">
-      <label for="body">Body <span class="meta">(Markdown)</span></label>
-      <textarea id="body" name="body" rows="20">{{ values.body if values else '' }}</textarea>
-      {% if errors.body %}<p class="field-error">{{ errors.body }}</p>{% endif %}
-    </div>
+    {% set body_value = values.body if values else '' %}
+    {% include "blog/_editor.html" %}
 
     <div class="form-row">
       <button type="submit" class="btn btn-primary">Publish post</button>
     </div>
   </form>
 </div>
+<script src="/static/js/blog-editor.js"></script>
 {% endblock %}

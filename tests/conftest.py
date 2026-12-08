@@ -57,6 +57,7 @@ def app_env(monkeypatch, db_path, tmp_path):
     so the real data/posts/ is never read or written.
     """
     monkeypatch.setattr(importlib.import_module("app.services.blog"), "POSTS_DIR", str(tmp_path / "posts"))
+    monkeypatch.setattr(importlib.import_module("app.services.blog_images"), "IMAGES_DIR", tmp_path / "blog-images")
     monkeypatch.setenv("SECRET_KEY", "test-secret-key-not-for-production")
     monkeypatch.setenv("HTTPS_ONLY", "false")
     for name in _DB_MODULES:

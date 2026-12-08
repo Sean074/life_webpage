@@ -16,6 +16,7 @@ Spartan, 1990s-web-influenced, but clean and intentional. The aesthetic is monoc
 | Accent (links, active) | `#1a1aff` | `#6b9fff` |
 | Accent hover | `#0000cc` | `#9bbfff` |
 | Danger / destructive | `#cc0000` | `#ff4444` |
+| Highlight (`<mark>` in blog posts) | `#ffe98a` | `#5c4a00` |
 
 No gradients. No shadows (except a single 1px border-bottom where a shadow might otherwise go). No rounded corners beyond 2px on inputs.
 
@@ -125,7 +126,7 @@ None. No transitions, no animations, no skeleton loaders. If something takes tim
 
 ## Page-specific Notes
 
-**Blog** — wide measure for reading (65ch), generous vertical spacing between sections, no sidebar.
+**Blog** — wide measure for reading (65ch), generous vertical spacing between sections, no sidebar. Posts may contain images (scaled to the column, optional muted caption beneath) and highlighted text in the single highlight colour — no other text colours, sizes or highlight colours. The post editor is a Markdown textarea with a row of small text-labelled buttons and a server-rendered preview; it uses the dashboard width (`960px`) so the preview can sit beside the text.
 
 **Gallery** — CSS grid of thumbnails, uniform square aspect ratio, no captions by default (reveal on hover via `title` attribute tooltip). Lightbox (high-resolution image in an overlay) is approved for the gallery. No lightbox on any other page.
 

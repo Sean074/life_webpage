@@ -1,0 +1,25 @@
+{# Post body editor: Markdown textarea with a formatting toolbar, image upload and a live preview.
+   Expects `body_value` and `errors`; must sit inside the post <form> (it reads its csrf_token). #}
+<div class="form-row editor" id="editor" data-preview-url="/blog/preview" data-upload-url="/blog/images">
+  <label for="body">Body <span class="meta">(Markdown)</span></label>
+  <div class="editor-toolbar" role="toolbar" aria-label="Formatting">
+    <button type="button" class="btn" data-cmd="bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
+    <button type="button" class="btn" data-cmd="italic" title="Italic (Ctrl+I)"><em>I</em></button>
+    <button type="button" class="btn" data-cmd="mark" title="Highlight"><mark>hl</mark></button>
+    <button type="button" class="btn" data-cmd="heading" title="Heading">H</button>
+    <button type="button" class="btn" data-cmd="bullets" title="Bullet list">list</button>
+    <button type="button" class="btn" data-cmd="numbers" title="Numbered list">1.</button>
+    <button type="button" class="btn" data-cmd="quote" title="Quote">quote</button>
+    <button type="button" class="btn" data-cmd="link" title="Link">link</button>
+    <button type="button" class="btn" data-cmd="code" title="Code">code</button>
+    <button type="button" class="btn" data-cmd="image" title="Add an image (or paste / drop one into the text)">image</button>
+    <button type="button" class="btn editor-preview-toggle" data-cmd="preview" aria-pressed="false">preview</button>
+  </div>
+  <input type="file" class="editor-file" accept="image/jpeg,image/png,image/webp" multiple hidden>
+  <div class="editor-panes">
+    <textarea id="body" name="body" rows="20">{{ body_value }}</textarea>
+    <div class="editor-preview post-body" aria-label="Preview" hidden></div>
+  </div>
+  <p class="meta editor-status" role="status"></p>
+  {% if errors.body %}<p class="field-error">{{ errors.body }}</p>{% endif %}
+</div>
