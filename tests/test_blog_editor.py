@@ -35,6 +35,30 @@ def test_plain_and_inline_images_are_lazy_without_figure():
     assert html.count('loading="lazy"') == 2
 
 
+def test_image_size_word_becomes_a_class_and_leaves_the_alt_text():
+    html = blog.render_preview("![A cat|small](/blog-media/a.jpg)\n\n![Dog | MEDIUM ](/blog-media/b.jpg)")
+    assert '<img alt="A cat" class="img-small" loading="lazy" src="/blog-media/a.jpg">' in html
+    assert '<img alt="Dog" class="img-medium" loading="lazy" src="/blog-media/b.jpg">' in html
+
+
+def test_full_size_and_unknown_size_words_add_no_class():
+    html = blog.render_preview("![A cat|full](/blog-media/a.jpg)\n\n![A|huge](/blog-media/b.jpg)")
+    assert "class=" not in html
+    assert 'alt="A cat"' in html
+    assert 'alt="A|huge"' in html                 # not a size word, so the alt text is untouched
+
+
+def test_sized_image_with_caption_puts_the_class_on_the_figure():
+    html = blog.render_preview('![A cat|medium](/blog-media/a.jpg "Asleep")')
+    assert '<figure class="img-medium"><img alt="A cat" loading="lazy" src="/blog-media/a.jpg">' in html
+    assert "<figcaption>Asleep</figcaption>" in html
+
+
+def test_only_the_size_classes_survive_sanitising():
+    html = blog.render_preview('<img class="evil" src="/a.jpg"><figure class="img-small x"></figure><p class="img-small">t</p>')
+    assert "class=" not in html
+
+
 def test_sanitiser_still_strips_scripts_and_unsafe_attributes():
     html = blog.render_preview(
         '<script>alert(1)</script><img src="javascript:alert(1)" onerror="x" loading="eager">'
@@ -135,7 +159,7 @@ def _editor_token(client):
 def test_editor_page_has_toolbar_and_script(client, app_env):
     _login(client, app_env, "editoradmin", "admin")
     page, _ = _editor_token(client)
-    for cmd in ("bold", "italic", "mark", "heading", "bullets", "numbers", "quote", "link", "code", "image", "preview"):
+    for cmd in ("bold", "italic", "mark", "heading", "bullets", "numbers", "quote", "link", "code", "image", "size", "preview"):
         assert f'data-cmd="{cmd}"' in page.text
     assert '<textarea id="body" name="body"' in page.text
     assert "/static/js/blog-editor.js" in page.text

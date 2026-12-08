@@ -63,14 +63,22 @@ def _allow_attr(tag: str, name: str, value: str) -> bool:
         return value.lower().lstrip().startswith(_SAFE_PROTOCOLS)
     if tag == "img" and name == "loading":
         return value == "lazy"
+    if name == "class":
+        return tag in ("img", "figure") and value in _IMAGE_SIZE_CLASSES.values()
     return name in ("alt", "title")
 
 
+# ![alt|small](url) — a size word after the alt text. "full" is the default and adds no class.
+_IMAGE_SIZE_CLASSES = {"small": "img-small", "medium": "img-medium"}
+_IMAGE_SIZE = re.compile(r"\s*\|\s*(small|medium|full)\s*$", re.IGNORECASE)
+
+
 def _blog_extension():
-    """Markdown additions for posts: ==highlight==, lazy-loaded images, and captions.
+    """Markdown additions for posts: ==highlight==, lazy-loaded images, sizes and captions.
 
     An image alone in a paragraph with a title — ![alt](url "caption") — becomes a
-    <figure> with the title as its <figcaption>.
+    <figure> with the title as its <figcaption>. A size word after the alt text —
+    ![alt|small](url) — becomes a class on the image, or on its figure.
     """
     import xml.etree.ElementTree as etree
 
@@ -79,21 +87,34 @@ def _blog_extension():
     from markdown.treeprocessors import Treeprocessor
 
     class _Images(Treeprocessor):
+        @staticmethod
+        def _prepare(img):
+            img.set("loading", "lazy")
+            alt = img.get("alt") or ""
+            match = _IMAGE_SIZE.search(alt)
+            if match:
+                img.set("alt", alt[:match.start()])
+                size_class = _IMAGE_SIZE_CLASSES.get(match.group(1).lower())
+                if size_class:
+                    img.set("class", size_class)
+
         def run(self, root):
             for parent in list(root.iter()):
                 for index, child in enumerate(list(parent)):
                     if child.tag == "img":
-                        child.set("loading", "lazy")
+                        self._prepare(child)
                     if not (child.tag == "p" and len(child) == 1 and child[0].tag == "img"):
                         continue
                     img = child[0]
                     caption = (img.get("title") or "").strip()
                     if (child.text or "").strip() or (img.tail or "").strip() or not caption:
                         continue
-                    img.set("loading", "lazy")
+                    self._prepare(img)
                     img.attrib.pop("title")
                     img.tail = None
                     figure = etree.Element("figure")
+                    if img.get("class"):
+                        figure.set("class", img.attrib.pop("class"))
                     figure.append(img)
                     etree.SubElement(figure, "figcaption").text = caption
                     figure.tail = child.tail

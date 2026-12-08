@@ -461,6 +461,27 @@ td.num {
   display: block;
 }
 
+/* Image sizes: ![alt|small](url) and ![alt|medium](url). Never upscales a smaller image. */
+.post-body .img-small {
+  max-width: 33.333%;
+}
+
+.post-body .img-medium {
+  max-width: 66.667%;
+}
+
+.post-body figure.img-small img,
+.post-body figure.img-medium img {
+  max-width: 100%;
+}
+
+@media (max-width: 600px) {
+  .post-body .img-small,
+  .post-body .img-medium {
+    max-width: 100%;
+  }
+}
+
 .post-body figcaption {
   font-size: 0.875rem;
   color: var(--muted);
@@ -530,6 +551,12 @@ mark {
 .editor-status {
   min-height: 1.4em;
   margin-top: 0.25rem;
+}
+
+.editor-status .btn {
+  font-size: 0.875rem;
+  padding: 0.2rem 0.6rem;
+  margin-left: 0.25rem;
 }
 
 @media (min-width: 900px) {
