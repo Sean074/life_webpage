@@ -5,106 +5,146 @@
 
 <h1>Today</h1>
 
-<!-- ── Expense totals ──────────────────────────────── -->
-<div class="today-totals">
-  <div>
-    <span class="today-total-label">Today</span>
-    <span class="today-total-value">${{ "%.2f"|format(today_total) }}</span>
+<!-- ── Discretionary budget ───────────────────────── -->
+<section class="budget">
+  <span class="today-total-label">{{ month_label }} · discretionary spending</span>
+  {% if budget.budget %}
+  <p class="budget-headline">
+    ${{ "%.0f"|format(budget.spent) }} <span class="budget-of">of ${{ "%.0f"|format(budget.budget) }}</span>
+  </p>
+  <div class="budget-bar" role="img" aria-label="{{ budget.pct }}% of budget spent">
+    <div class="budget-bar-fill{% if budget.over %} over{% endif %}" style="width: {{ budget.pct }}%"></div>
   </div>
-  <div>
-    <span class="today-total-label">This week ({{ week_label }})</span>
-    <span class="today-total-value">${{ "%.2f"|format(week_total) }}</span>
-  </div>
-  <div>
-    <span class="today-total-label">{{ month_label }}</span>
-    <span class="today-total-value">${{ "%.2f"|format(month_total) }}</span>
-  </div>
-</div>
+  {% if budget.over %}
+  <p class="budget-over">! over by ${{ "%.0f"|format(-budget.left) }}</p>
+  {% else %}
+  <p>${{ "%.0f"|format(budget.left) }} left · ${{ "%.0f"|format(budget.per_day) }}/day for {{ budget.days_left }} day{{ "" if budget.days_left == 1 else "s" }}</p>
+  {% endif %}
+  {% else %}
+  <p class="budget-headline">
+    ${{ "%.0f"|format(budget.spent) }} <span class="budget-of">spent · no budget set</span>
+  </p>
+  {% endif %}
+  <p class="meta">All spending: ${{ "%.2f"|format(today_total) }} today · ${{ "%.2f"|format(month_total) }} this month</p>
 
-<!-- ── Health tracker (last 7 days) ───────────────── -->
-<h2>Health — last 7 days</h2>
-<div class="week-tracker">
-  {% for day in week_tracker %}
-  <div class="week-day">
-    <span class="week-day-label">{{ day.label }}{% if day.is_today %} *{% endif %}</span>
-    <span class="week-day-status">{% if day.logged %}ok{% else %}—{% endif %}</span>
-  </div>
-  {% endfor %}
-</div>
+  {% if user.role == 'admin' %}
+  <details class="admin-panel">
+    <summary>Set monthly budget</summary>
+    <form method="post" action="/today/budget" class="inline-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label for="budget-amount">Budget ($ per month, 0 to clear)</label>
+      <input type="number" id="budget-amount" name="amount" inputmode="decimal" step="1" min="0"
+             value="{{ '%.0f'|format(budget.budget) if budget.budget else '' }}" required>
+      <button type="submit" class="btn btn-primary">save</button>
+    </form>
+  </details>
+  {% endif %}
+</section>
 
 {% if user.role == 'admin' %}
 
 <!-- ── Log expense ─────────────────────────────────── -->
 <h2>Log expense</h2>
-<form method="post" action="/today/expense" class="inline-form">
+<form method="post" action="/today/expense" class="today-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <div class="form-row">
-    <label>Date</label>
-    <input type="date" name="txn_date" required>
+    <label for="expense-amount">Amount ($)</label>
+    <input type="number" id="expense-amount" name="amount" class="today-amount"
+           inputmode="decimal" step="0.01" min="0.01" required>
   </div>
-  <div class="form-row">
-    <label>Amount ($)</label>
-    <input type="number" name="amount" step="0.01" min="0" required>
-  </div>
-  <div class="form-row">
-    <label>Description</label>
-    <input type="text" name="description">
-  </div>
-  <div class="form-row">
-    <label>Category</label>
-    <select name="category">
+  <fieldset class="tap-group">
+    <legend>Category</legend>
+    <div class="tap-options">
       {% for cat in categories %}
-      <option value="{{ cat.name }}">{{ cat.name }}</option>
+      <span class="tap-option">
+        <input type="radio" name="category" id="cat-{{ cat.id }}" value="{{ cat.name }}" required>
+        <label for="cat-{{ cat.id }}">{{ cat.name }}</label>
+      </span>
       {% endfor %}
-    </select>
+    </div>
+  </fieldset>
+  <div class="form-row today-date">
+    <label for="expense-date">Date</label>
+    <input type="date" id="expense-date" name="txn_date" value="{{ day }}" required>
   </div>
-  <div class="form-row">
-    <label>Account</label>
-    <input type="text" name="account">
-  </div>
-  <button type="submit" class="btn btn-primary">add</button>
+  <button type="submit" class="btn btn-primary today-submit">add expense</button>
 </form>
+
+{% if day_transactions %}
+<table class="today-entries">
+  <caption>Logged {{ day_label }}</caption>
+  <tbody>
+    {% for t in day_transactions %}
+    <tr>
+      <td>{{ t.category }}</td>
+      <td class="numeric">${{ "%.2f"|format(t.amount) }}</td>
+      <td class="numeric">
+        <form method="post" action="/today/expense/{{ t.id }}/delete">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="day" value="{{ day }}">
+          <button type="submit" class="btn btn-danger">delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
 
 <!-- ── Log health ──────────────────────────────────── -->
-<h2>Log health</h2>
-<form method="post" action="/today/health" class="inline-form">
+<h2>Log health — {{ day_label }}</h2>
+<form method="post" action="/today/health" class="today-form">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-  <div class="form-row">
-    <label>Date</label>
-    <input type="date" name="record_date" required>
-  </div>
-  <div class="form-row">
-    <label>Meals cooked</label>
-    <select name="meals_cooked" required>
-      <option value="0">0</option>
-      <option value="1">1</option>
-      <option value="2">2</option>
-      <option value="3">3</option>
-    </select>
-  </div>
-  <div class="form-row">
-    <label>Exercise (hrs)</label>
-    <input type="number" name="exercise_hours" value="0" step="0.25" min="0" required>
-  </div>
-  <div class="form-row">
-    <label>Drinks</label>
-    <input type="number" name="drinks" value="0" step="1" min="0" required>
-  </div>
-  <div class="form-row">
-    <label>Art (hrs)</label>
-    <input type="number" name="art_hours" value="0" step="0.25" min="0" required>
-  </div>
-  <div class="form-row">
-    <label>Reading (hrs)</label>
-    <input type="number" name="read_hours" value="0" step="0.25" min="0" required>
-  </div>
-  <div class="form-row">
-    <label>TV (hrs)</label>
-    <input type="number" name="tv_hours" value="0" step="0.25" min="0" required>
-  </div>
-  <button type="submit" class="btn btn-primary">save</button>
+  <input type="hidden" name="record_date" value="{{ day }}">
+  {% for group in health_choices %}
+  <fieldset class="tap-group">
+    <legend>{{ group.label }}</legend>
+    <div class="tap-options">
+      {% for opt in group.options %}
+      <span class="tap-option">
+        <input type="radio" name="{{ group.name }}" id="{{ group.name }}-{{ loop.index }}" value="{{ opt.value }}"
+               {% if group.current is not none and group.current == opt.value %}checked{% endif %} required>
+        <label for="{{ group.name }}-{{ loop.index }}">{{ opt.label }}</label>
+      </span>
+      {% endfor %}
+    </div>
+  </fieldset>
+  {% endfor %}
+  <button type="submit" class="btn btn-primary today-submit">save health</button>
 </form>
 
+{% endif %}
+
+<!-- ── Last 7 days ─────────────────────────────────── -->
+<h2>Last 7 days</h2>
+<table class="week-table">
+  <thead>
+    <tr>
+      <th>Day</th>
+      <th class="numeric">Exercise</th>
+      <th class="numeric">Drinks</th>
+      <th class="numeric">TV</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in week_rows %}
+    <tr>
+      <td>
+        {% if user.role == 'admin' %}<a href="/today{% if not loop.first %}?date={{ row.date }}{% endif %}">{{ row.label }}</a>{% else %}{{ row.label }}{% endif %}{% if row.selected and not is_today %} *{% endif %}
+      </td>
+      {% if row.logged %}
+      <td class="numeric">{{ row.exercise }}</td>
+      <td class="numeric">{{ row.drinks }}</td>
+      <td class="numeric">{{ row.tv }}</td>
+      {% else %}
+      <td class="numeric week-missing" colspan="3">not logged</td>
+      {% endif %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% if user.role == 'admin' %}
+<p class="meta">Tap a day to log or correct it.</p>
 {% endif %}
 
 {% endblock %}

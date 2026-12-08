@@ -69,13 +69,16 @@ def delete_transaction(id: int) -> None:
         conn.close()
 
 
-def get_categories() -> list[dict]:
+def get_categories(active_only: bool = False) -> list[dict]:
+    """All categories by name, or only those offered on entry forms (discretionary first)."""
     conn = _connect()
     try:
-        rows = conn.execute(
-            "SELECT * FROM expense_categories ORDER BY name"
-        ).fetchall()
-        return [dict(r) for r in rows]
+        if active_only:
+            sql = ("SELECT * FROM expense_categories WHERE active = 1 "
+                   "ORDER BY discretionary DESC, name")
+        else:
+            sql = "SELECT * FROM expense_categories ORDER BY name"
+        return [dict(r) for r in conn.execute(sql).fetchall()]
     finally:
         conn.close()
 
@@ -162,18 +165,6 @@ def get_today_total(date: str) -> float:
         conn.close()
 
 
-def get_week_total(week_start: str, week_end: str) -> float:
-    conn = _connect()
-    try:
-        row = conn.execute(
-            "SELECT COALESCE(SUM(amount), 0) FROM transactions WHERE type='debit' AND date BETWEEN ? AND ?",
-            (week_start, week_end),
-        ).fetchone()
-        return float(row[0])
-    finally:
-        conn.close()
-
-
 def get_month_total(year: int, month: int) -> float:
     conn = _connect()
     try:
@@ -202,5 +193,63 @@ def get_summary() -> dict:
         """).fetchone()
         d = dict(row) if row else {}
         return {k: (v or 0.0) for k, v in d.items()}
+    finally:
+        conn.close()
+
+
+def get_transactions_on(date: str) -> list[dict]:
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM transactions WHERE date = ? ORDER BY id DESC", (date,)
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def get_discretionary_total(start: str, end: str) -> float:
+    """Spend in discretionary categories for start <= date < end (ISO dates)."""
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(t.amount), 0) FROM transactions t "
+            "JOIN expense_categories c ON c.name = t.category "
+            "WHERE t.type = 'debit' AND c.discretionary = 1 "
+            "AND t.date >= ? AND t.date < ?",
+            (start, end),
+        ).fetchone()
+        return float(row[0])
+    finally:
+        conn.close()
+
+
+_BUDGET_KEY = "discretionary_monthly_budget"
+
+
+def get_monthly_budget() -> float | None:
+    conn = _connect()
+    try:
+        row = conn.execute(
+            "SELECT value FROM settings WHERE key = ?", (_BUDGET_KEY,)
+        ).fetchone()
+        return float(row[0]) if row else None
+    finally:
+        conn.close()
+
+
+def set_monthly_budget(amount: float | None) -> None:
+    """Store the monthly discretionary budget; None clears it."""
+    conn = _connect()
+    try:
+        if amount is None:
+            conn.execute("DELETE FROM settings WHERE key = ?", (_BUDGET_KEY,))
+        else:
+            conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?, ?) "
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (_BUDGET_KEY, repr(float(amount))),
+            )
+        conn.commit()
     finally:
         conn.close()

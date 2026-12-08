@@ -63,7 +63,7 @@
       <div class="form-row">
         <label>Category</label>
         <select name="category">
-          {% for cat in categories %}
+          {% for cat in categories if cat.active %}
           <option value="{{ cat.name }}">{{ cat.name }}</option>
           {% endfor %}
         </select>
@@ -157,7 +157,7 @@
                 <div class="form-row">
                   <label>Category</label>
                   <select name="category">
-                    {% for cat in categories %}
+                    {% for cat in categories if cat.active or cat.name == t.category %}
                     <option value="{{ cat.name }}"{% if cat.name == t.category %} selected{% endif %}>{{ cat.name }}</option>
                     {% endfor %}
                   </select>
