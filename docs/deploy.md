@@ -160,6 +160,8 @@ All UI references below mean **https://app.dokploy.com**.
 
 Posts are stored in `/app/data/posts/` on the data volume (`/var/lib/dokploy/volumes/life-data/posts/` on the host), so posts written or edited on the site survive redeploys. The posts in git (`content/posts/`) are a seed: the app copies them into `data/posts/` once, when that directory does not exist yet, and never again.
 
+Images added in the post editor are stored in `/app/data/blog-images/` on the same volume and served from `/blog-media/`. Deleting a post or removing an image from its text does not delete the image file.
+
 To add a post from a file instead of the site, copy it onto the volume:
 
 ```bash
@@ -177,6 +179,7 @@ Each backup is written to a dated directory inside the data volume:
 /var/lib/dokploy/volumes/life-data/backups/YYYY-MM-DD/
   app.db
   posts/        # blog posts (Markdown files)
+  blog-images/  # images embedded in blog posts
 ```
 
 Gallery images (`data/images/`) are **not** in the dated backups; they are only covered by a full `rsync` of the data volume.

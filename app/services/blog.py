@@ -50,23 +50,89 @@ _ALLOWED_TAGS = {
     "p", "br", "hr", "blockquote", "pre", "code",
     "h1", "h2", "h3", "h4", "h5", "h6",
     "ul", "ol", "li",
-    "strong", "em", "del", "a", "img",
+    "strong", "em", "del", "mark", "a", "img", "figure", "figcaption",
     "table", "thead", "tbody", "tr", "th", "td",
 }
 _SAFE_PROTOCOLS = ("http://", "https://", "mailto:", "/", "#")
+
+MAX_BODY_CHARS = 200_000
 
 
 def _allow_attr(tag: str, name: str, value: str) -> bool:
     if name in ("href", "src"):
         return value.lower().lstrip().startswith(_SAFE_PROTOCOLS)
+    if tag == "img" and name == "loading":
+        return value == "lazy"
     return name in ("alt", "title")
+
+
+def _blog_extension():
+    """Markdown additions for posts: ==highlight==, lazy-loaded images, and captions.
+
+    An image alone in a paragraph with a title — ![alt](url "caption") — becomes a
+    <figure> with the title as its <figcaption>.
+    """
+    import xml.etree.ElementTree as etree
+
+    from markdown.extensions import Extension
+    from markdown.inlinepatterns import SimpleTagInlineProcessor
+    from markdown.treeprocessors import Treeprocessor
+
+    class _Images(Treeprocessor):
+        def run(self, root):
+            for parent in list(root.iter()):
+                for index, child in enumerate(list(parent)):
+                    if child.tag == "img":
+                        child.set("loading", "lazy")
+                    if not (child.tag == "p" and len(child) == 1 and child[0].tag == "img"):
+                        continue
+                    img = child[0]
+                    caption = (img.get("title") or "").strip()
+                    if (child.text or "").strip() or (img.tail or "").strip() or not caption:
+                        continue
+                    img.set("loading", "lazy")
+                    img.attrib.pop("title")
+                    img.tail = None
+                    figure = etree.Element("figure")
+                    figure.append(img)
+                    etree.SubElement(figure, "figcaption").text = caption
+                    figure.tail = child.tail
+                    parent.remove(child)
+                    parent.insert(index, figure)
+
+    class _BlogExtension(Extension):
+        def extendMarkdown(self, md):
+            # ==text== with no space just inside the markers, so "a == b" in prose is left alone.
+            # Priority 55 sits below backticks, so == inside inline code is untouched.
+            md.inlinePatterns.register(
+                SimpleTagInlineProcessor(r"(==)(?!\s)(.+?)(?<!\s)==", "mark"), "blog_mark", 55)
+            md.treeprocessors.register(_Images(md), "blog_images", 5)
+
+    return _BlogExtension()
 
 
 def _render_markdown(text: str) -> str:
     import bleach
     import markdown as md
-    html = md.markdown(text, extensions=["fenced_code", "tables"])
+    html = md.markdown(text, extensions=["fenced_code", "tables", _blog_extension()])
     return bleach.clean(html, tags=_ALLOWED_TAGS, attributes=_allow_attr, strip=True)
+
+
+def render_preview(text: str) -> str:
+    """Render editor text exactly as a published post would be (same sanitiser)."""
+    if len(text) > MAX_BODY_CHARS:
+        raise ValueError("Post is too long to preview.")
+    return _render_markdown(text)
+
+
+_EXCERPT_IMAGE = re.compile(r"!\[[^\]]*\]\([^)]*\)")
+
+
+def _excerpt(body: str, length: int = 250) -> str:
+    """Opening text for post lists, without image syntax or highlight markers."""
+    text = _EXCERPT_IMAGE.sub("", body).replace("==", "")
+    text = re.sub(r"\n{3,}", "\n\n", text).strip()
+    return text[:length].rstrip() + ("…" if len(text) > length else "")
 
 
 def _parse_tags(raw: str) -> list[str]:
@@ -89,7 +155,7 @@ def _load_post(path: str, render_body: bool = False) -> Optional[dict]:
 
     slug = os.path.basename(path)[:-3]  # strip .md
     tags = _parse_tags(fm.get("tags", ""))
-    excerpt = body[:250].rstrip() + ("…" if len(body) > 250 else "")
+    excerpt = _excerpt(body)
 
     return {
         "slug": slug,

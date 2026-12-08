@@ -2,8 +2,8 @@ import re
 import secrets
 from datetime import date
 
-from fastapi import APIRouter, Depends, Form, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from app.auth import (
     CSRF_COOKIE_NAME,
@@ -14,6 +14,7 @@ from app.auth import (
     verify_csrf,
 )
 from app.services import blog as blog_svc
+from app.services import blog_images
 from app.templates_config import templates
 
 router = APIRouter()
@@ -102,6 +103,35 @@ async def blog_new_post(
         resp.set_cookie(CSRF_COOKIE_NAME, new_csrf, **_CSRF_COOKIE_KWARGS)
         return resp
     return RedirectResponse(f"/blog/{slug_clean}", status_code=303)
+
+
+@router.post("/blog/preview", response_class=HTMLResponse)
+def blog_preview(
+    user=Depends(require_admin),
+    _csrf: None = Depends(verify_csrf),
+    body: str = Form(""),
+    csrf_token: str = Form(...),
+):
+    """Editor live preview: the body rendered and sanitised exactly as a published post."""
+    try:
+        return HTMLResponse(blog_svc.render_preview(body))
+    except ValueError as exc:
+        return HTMLResponse(str(exc), status_code=413)
+
+
+@router.post("/blog/images")
+def blog_image_upload(
+    user=Depends(require_admin),
+    _csrf: None = Depends(verify_csrf),
+    file: UploadFile = File(...),
+    csrf_token: str = Form(...),
+):
+    """Editor image upload. Returns the URL to embed, or an error message."""
+    data = file.file.read(blog_images.MAX_FILE_BYTES + 1)
+    try:
+        return JSONResponse({"url": blog_images.save_image(data)})
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
 
 
 @router.get("/blog/{slug}/edit", response_class=HTMLResponse)

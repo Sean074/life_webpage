@@ -15,6 +15,7 @@
   --accent: #1a1aff;
   --accent-hover: #0000cc;
   --danger: #cc0000;
+  --highlight: #ffe98a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -27,6 +28,7 @@
     --accent: #6b9fff;
     --accent-hover: #9bbfff;
     --danger: #ff4444;
+    --highlight: #5c4a00;
   }
 }
 
@@ -439,12 +441,112 @@ td.num {
   padding: 0;
 }
 
+.post-body blockquote {
+  border-left: 2px solid var(--border);
+  padding-left: 1rem;
+  margin-bottom: 1rem;
+  color: var(--muted);
+}
+
+.post-body img {
+  max-width: 100%;
+  height: auto;
+}
+
+.post-body figure {
+  margin-bottom: 1rem;
+}
+
+.post-body figure img {
+  display: block;
+}
+
+.post-body figcaption {
+  font-size: 0.875rem;
+  color: var(--muted);
+  margin-top: 0.25rem;
+}
+
+mark {
+  background: var(--highlight);
+  color: inherit;
+  padding: 0 0.15em;
+}
+
 /* New post form */
 
 .blog-new textarea {
   font-family: inherit;
   resize: vertical;
   min-height: 300px;
+}
+
+.blog-new .form-row:not(.editor) {
+  max-width: 65ch;
+}
+
+/* Post editor: toolbar, image upload, live preview */
+
+.editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.editor-toolbar .btn {
+  font-size: 0.875rem;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.editor-toolbar .btn[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.editor-preview-toggle {
+  margin-left: auto;
+}
+
+.editor-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.editor-preview {
+  border: 1px solid var(--border);
+  padding: 0.75rem 1rem;
+  min-height: 300px;
+  overflow-wrap: anywhere;
+}
+
+.editor.dragging textarea {
+  outline: 2px solid var(--accent);
+}
+
+.editor-status {
+  min-height: 1.4em;
+  margin-top: 0.25rem;
+}
+
+@media (min-width: 900px) {
+  .editor.previewing .editor-panes {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .editor-preview {
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 899px) {
+  .editor.previewing textarea {
+    display: none;
+  }
 }
 
 /* Gallery */
