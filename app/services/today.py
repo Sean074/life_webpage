@@ -15,6 +15,8 @@ TV_OPTIONS = [(0.0, "none"), (1.0, "1h"), (2.0, "2h"), (3.0, "3h+")]
 
 MAX_AMOUNT = 1_000_000
 TRACKER_DAYS = 7
+TREND_WEEKS = 8
+TREND_MONTHS = 6
 
 
 def local_today() -> date:
@@ -144,6 +146,106 @@ def week_rows(today: date, records: list[dict], selected: date) -> list[dict]:
             "drinks": str(rec["drinks"]) if rec else "",
             "tv": _hours(rec["tv_hours"]) if rec else "",
         })
+    return rows
+
+
+def week_start(day: date) -> date:
+    """The Monday of the week `day` falls in (weeks run Monday to Sunday)."""
+    return day - timedelta(days=day.weekday())
+
+
+def trend_start(today: date) -> date:
+    """The Monday that opens the oldest week in the trends table."""
+    return week_start(today) - timedelta(weeks=TREND_WEEKS - 1)
+
+
+def _total_hours(value: float) -> str:
+    return "0" if value == 0 else f"{value:g}h"
+
+
+def _direction(now: float, before: float) -> str:
+    if now > before:
+        return "up"
+    if now < before:
+        return "down"
+    return ""
+
+
+def weekly_trends(today: date, records: list[dict], spend_by_day: list[dict]) -> list[dict]:
+    """The last TREND_WEEKS weeks, newest first: totals for the three tracked
+    measures, how many days were logged, and discretionary spend.
+
+    Totals, not averages: an unlogged day is shown as missing ("5/7"), never
+    counted as a zero. Each finished week also says whether a total went up or
+    down against the week before, but only when both weeks are fully logged,
+    so a gap in the log is not read as an improvement. The current week gets
+    no direction because it is not over yet.
+    """
+    first = trend_start(today)
+    weeks = [
+        {"start": first + timedelta(weeks=i), "exercise": 0.0, "drinks": 0, "tv": 0.0,
+         "logged": 0, "spend": 0.0}
+        for i in range(TREND_WEEKS)
+    ]
+
+    def bucket(iso: str) -> dict | None:
+        index = (date.fromisoformat(iso) - first).days // 7
+        return weeks[index] if 0 <= index < TREND_WEEKS else None
+
+    for rec in records:
+        week = bucket(rec["date"])
+        if week is not None:
+            week["exercise"] += rec["exercise_hours"] or 0
+            week["drinks"] += rec["drinks"] or 0
+            week["tv"] += rec["tv_hours"] or 0
+            week["logged"] += 1
+    for row in spend_by_day:
+        week = bucket(row["date"])
+        if week is not None:
+            week["spend"] += row["total"]
+
+    rows = []
+    for i, week in enumerate(weeks):
+        current = i == TREND_WEEKS - 1
+        days = today.weekday() + 1 if current else 7
+        before = weeks[i - 1] if i else None
+        comparable = (not current and before is not None
+                      and week["logged"] == 7 and before["logged"] == 7)
+        start = week["start"]
+        rows.append({
+            "label": "This week" if current else f"{start.day} {start.strftime('%b')}",
+            "current": current,
+            "has_log": week["logged"] > 0,
+            "logged": f"{week['logged']}/{days}",
+            "exercise": _total_hours(week["exercise"]),
+            "drinks": str(week["drinks"]),
+            "tv": _total_hours(week["tv"]),
+            "spend": week["spend"],
+            "exercise_dir": _direction(week["exercise"], before["exercise"]) if comparable else "",
+            "drinks_dir": _direction(week["drinks"], before["drinks"]) if comparable else "",
+            "tv_dir": _direction(week["tv"], before["tv"]) if comparable else "",
+            "spend_dir": _direction(week["spend"], before["spend"]) if before and not current else "",
+        })
+    rows.reverse()
+    return rows
+
+
+def month_history(today: date, budget: float | None, spend_between) -> list[dict]:
+    """Discretionary spend for the last TREND_MONTHS months, newest first.
+
+    `spend_between(start, end)` returns the spend for start <= date < end.
+    Only the current budget is stored, so every month is measured against it.
+    """
+    rows = []
+    start, end = month_bounds(today)
+    for i in range(TREND_MONTHS):
+        spent = spend_between(start.isoformat(), end.isoformat())
+        row = {"label": start.strftime("%b %Y"), "current": i == 0, "spent": spent, "diff": None}
+        if budget:
+            row["diff"] = budget - spent      # positive: under budget
+        rows.append(row)
+        end = start
+        start = (start - timedelta(days=1)).replace(day=1)
     return rows
 
 

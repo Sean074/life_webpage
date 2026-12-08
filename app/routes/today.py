@@ -32,6 +32,9 @@ async def today_index(request: Request, date: Optional[str] = None,
 
     spent = expenses_model.get_discretionary_total(month_start.isoformat(), month_end.isoformat())
     records = health_model.get_records_between(week_start.isoformat(), today.isoformat())
+    budget = expenses_model.get_monthly_budget()
+    trend_start = today_service.trend_start(today).isoformat()
+    tomorrow = (today + timedelta(days=1)).isoformat()
 
     token = secrets.token_hex(16)
     resp = templates.TemplateResponse(request, "today/index.html", {
@@ -42,13 +45,19 @@ async def today_index(request: Request, date: Optional[str] = None,
         "day_label": "today" if day == today else f"{day.strftime('%a')} {day.day} {day.strftime('%b')}",
         "is_today": day == today,
         "month_label": today.strftime("%B %Y"),
-        "budget": today_service.budget_status(today, expenses_model.get_monthly_budget(), spent),
+        "budget": today_service.budget_status(today, budget, spent),
         "today_total": expenses_model.get_today_total(today.isoformat()),
         "month_total": expenses_model.get_month_total(today.year, today.month),
         "categories": expenses_model.get_categories(active_only=True),
         "day_transactions": expenses_model.get_transactions_on(day.isoformat()),
         "health_choices": today_service.health_choices(health_model.get_record(day.isoformat())),
         "week_rows": today_service.week_rows(today, records, day),
+        "trend_rows": today_service.weekly_trends(
+            today,
+            health_model.get_records_between(trend_start, today.isoformat()),
+            expenses_model.get_discretionary_by_day(trend_start, tomorrow)),
+        "month_rows": today_service.month_history(
+            today, budget, expenses_model.get_discretionary_total),
     })
     resp.set_cookie(CSRF_COOKIE_NAME, token, **_CSRF_COOKIE_KWARGS)
     return resp

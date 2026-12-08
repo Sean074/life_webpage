@@ -224,6 +224,23 @@ def get_discretionary_total(start: str, end: str) -> float:
         conn.close()
 
 
+def get_discretionary_by_day(start: str, end: str) -> list[dict]:
+    """Discretionary spend per day (`date`, `total`) for start <= date < end (ISO dates)."""
+    conn = _connect()
+    try:
+        rows = conn.execute(
+            "SELECT t.date AS date, SUM(t.amount) AS total FROM transactions t "
+            "JOIN expense_categories c ON c.name = t.category "
+            "WHERE t.type = 'debit' AND c.discretionary = 1 "
+            "AND t.date >= ? AND t.date < ? "
+            "GROUP BY t.date ORDER BY t.date",
+            (start, end),
+        ).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
 _BUDGET_KEY = "discretionary_monthly_budget"
 
 
