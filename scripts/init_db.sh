@@ -42,4 +42,10 @@ sqlite3 "$DB" < "$SCRIPT_DIR/../migrations/011_backup_codes.sql"
 # 001 is CREATE TABLE IF NOT EXISTS, so create-then-drop is idempotent.
 sqlite3 "$DB" < "$SCRIPT_DIR/../migrations/012_drop_library.sql"
 
+# 013 uses ALTER TABLE ADD COLUMN — guard for idempotency. Running it once also
+# means categories re-activated later are not hidden again on the next deploy.
+if ! sqlite3 "$DB" "PRAGMA table_info(expense_categories);" | grep -q "discretionary"; then
+    sqlite3 "$DB" < "$SCRIPT_DIR/../migrations/013_today_budget.sql"
+fi
+
 echo "Database initialisation complete."

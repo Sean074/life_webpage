@@ -1,65 +1,54 @@
 import secrets
-from datetime import date, timedelta
+from datetime import timedelta
+from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.auth import CSRF_COOKIE_NAME, _CSRF_COOKIE_KWARGS, require_admin, require_auth, verify_csrf
 from app.models import expenses as expenses_model
 from app.models import health as health_model
+from app.services import today as today_service
 from app.templates_config import templates
 
 router = APIRouter(prefix="/today")
 
 
-def _week_bounds(today: date) -> tuple[date, date]:
-    days_since_sat = (today.weekday() - 5) % 7
-    week_start = today - timedelta(days=days_since_sat)
-    week_end = week_start + timedelta(days=6)
-    return week_start, week_end
-
-
-def _build_week_tracker(today: date, logged_dates: list[str]) -> list[dict]:
-    logged_set = set(logged_dates)
-    days = []
-    for i in range(6, -1, -1):
-        d = today - timedelta(days=i)
-        days.append({
-            "date": d.isoformat(),
-            "label": d.strftime("%a"),
-            "logged": d.isoformat() in logged_set,
-            "is_today": d == today,
-        })
-    return days
+def _back(day: str) -> RedirectResponse:
+    """Return to the page, staying on the day just edited when it is not today."""
+    today = today_service.local_today()
+    shown = today_service.selected_day(day, today)
+    url = "/today" if shown == today else f"/today?date={shown.isoformat()}"
+    return RedirectResponse(url, status_code=303)
 
 
 @router.get("", response_class=HTMLResponse)
-async def today_index(request: Request, user: dict = Depends(require_auth)):
-    today = date.today()
-    week_start, week_end = _week_bounds(today)
+async def today_index(request: Request, date: Optional[str] = None,
+                      user: dict = Depends(require_auth)):
+    today = today_service.local_today()
+    day = today_service.selected_day(date, today)
+    month_start, month_end = today_service.month_bounds(today)
+    week_start = today - timedelta(days=today_service.TRACKER_DAYS - 1)
 
-    today_total = expenses_model.get_today_total(today.isoformat())
-    week_total = expenses_model.get_week_total(week_start.isoformat(), week_end.isoformat())
-    month_total = expenses_model.get_month_total(today.year, today.month)
-
-    logged_dates = health_model.get_logged_dates_last_7(today.isoformat())
-    week_tracker = _build_week_tracker(today, logged_dates)
-
-    categories = expenses_model.get_categories()
+    spent = expenses_model.get_discretionary_total(month_start.isoformat(), month_end.isoformat())
+    records = health_model.get_records_between(week_start.isoformat(), today.isoformat())
 
     token = secrets.token_hex(16)
     resp = templates.TemplateResponse(request, "today/index.html", {
         "user": user,
         "active": "today",
         "csrf_token": token,
-        "today": today.isoformat(),
-        "today_total": today_total,
-        "week_total": week_total,
-        "month_total": month_total,
-        "week_label": f"{week_start.strftime('%b %-d')} – {week_end.strftime('%b %-d')}",
+        "day": day.isoformat(),
+        "day_label": "today" if day == today else f"{day.strftime('%a')} {day.day} {day.strftime('%b')}",
+        "is_today": day == today,
         "month_label": today.strftime("%B %Y"),
-        "week_tracker": week_tracker,
-        "categories": categories,
+        "budget": today_service.budget_status(today, expenses_model.get_monthly_budget(), spent),
+        "today_total": expenses_model.get_today_total(today.isoformat()),
+        "month_total": expenses_model.get_month_total(today.year, today.month),
+        "categories": expenses_model.get_categories(active_only=True),
+        "day_transactions": expenses_model.get_transactions_on(day.isoformat()),
+        "health_choices": today_service.health_choices(health_model.get_record(day.isoformat())),
+        "week_rows": today_service.week_rows(today, records, day),
     })
     resp.set_cookie(CSRF_COOKIE_NAME, token, **_CSRF_COOKIE_KWARGS)
     return resp
@@ -73,12 +62,28 @@ async def add_expense(
     csrf_token: str = Form(...),
     txn_date: str = Form(...),
     amount: float = Form(...),
-    description: str = Form(""),
-    category: str = Form("other"),
-    account: str = Form(""),
+    category: str = Form(...),
 ):
-    expenses_model.add_transaction(txn_date, amount, description, category, account, "debit")
-    return RedirectResponse("/today", status_code=303)
+    try:
+        day, amount, category = today_service.validate_expense(
+            txn_date, amount, category, expenses_model.get_categories(active_only=True))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    expenses_model.add_transaction(day, amount, "", category, "", "debit")
+    return _back(day)
+
+
+@router.post("/expense/{txn_id}/delete")
+async def delete_expense(
+    request: Request,
+    txn_id: int,
+    user: dict = Depends(require_admin),
+    _csrf: None = Depends(verify_csrf),
+    csrf_token: str = Form(...),
+    day: str = Form(""),
+):
+    expenses_model.delete_transaction(txn_id)
+    return _back(day)
 
 
 @router.post("/health")
@@ -88,13 +93,30 @@ async def log_health(
     _csrf: None = Depends(verify_csrf),
     csrf_token: str = Form(...),
     record_date: str = Form(...),
-    meals_cooked: int = Form(...),
-    exercise_hours: float = Form(...),
-    drinks: int = Form(...),
-    art_hours: float = Form(...),
-    read_hours: float = Form(...),
-    tv_hours: float = Form(...),
+    exercise_hours: str = Form(...),
+    drinks: str = Form(...),
+    tv_hours: str = Form(...),
 ):
-    health_model.upsert_record(record_date, meals_cooked, exercise_hours,
-                               drinks, art_hours, read_hours, tv_hours)
+    try:
+        day, exercise, drink_count, tv = today_service.validate_health(
+            record_date, exercise_hours, drinks, tv_hours, today_service.local_today())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    health_model.upsert_core(day, exercise, drink_count, tv)
+    return _back(day)
+
+
+@router.post("/budget")
+async def set_budget(
+    request: Request,
+    user: dict = Depends(require_admin),
+    _csrf: None = Depends(verify_csrf),
+    csrf_token: str = Form(...),
+    amount: float = Form(...),
+):
+    try:
+        amount = today_service.validate_amount(amount, allow_zero=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    expenses_model.set_monthly_budget(amount or None)
     return RedirectResponse("/today", status_code=303)
