@@ -461,7 +461,8 @@ td.num {
   display: block;
 }
 
-/* Image sizes: ![alt|small](url) and ![alt|medium](url). Never upscales a smaller image. */
+/* Image sizes: ![alt|small](url) and ![alt|medium](url) — a third and two thirds of the
+   column. Never upscales a smaller image. */
 .post-body .img-small {
   max-width: 33.333%;
 }
@@ -475,10 +476,15 @@ td.num {
   max-width: 100%;
 }
 
+/* A third of a phone screen is too small to read, so the steps are wider there:
+   still clearly smaller than full width, and still different from each other. */
 @media (max-width: 600px) {
-  .post-body .img-small,
+  .post-body .img-small {
+    max-width: 50%;
+  }
+
   .post-body .img-medium {
-    max-width: 100%;
+    max-width: 75%;
   }
 }
 

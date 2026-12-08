@@ -213,3 +213,29 @@ def test_upload_and_preview_are_admin_only(client, app_env):
 def test_blog_media_is_mounted():
     from app.main import app
     assert any(getattr(route, "name", "") == "blog-media" and route.path == "/blog-media" for route in app.routes)
+
+
+def test_static_urls_carry_a_content_hash(client):
+    from app.templates_config import static_url
+
+    css = static_url("css/main.css")
+    assert re.fullmatch(r"/static/css/main\.css\?v=[0-9a-f]{10}", css)
+    assert static_url("css/does-not-exist.css") == "/static/css/does-not-exist.css"
+
+    page = client.get("/")
+    assert f'href="{css}"' in page.text
+    assert client.get(css).status_code == 200
+
+
+def test_image_size_steps_differ_on_phones_and_desktop():
+    """Guards the bug where every size was full width at phone widths."""
+    from app.templates_config import _STATIC_DIR
+
+    css = re.sub(r"\s+", " ", (_STATIC_DIR / "css" / "main.css").read_text())
+    assert ".post-body .img-small { max-width: 33.333%; }" in css
+    assert ".post-body .img-medium { max-width: 66.667%; }" in css
+    phone = css[css.index("still different from each other."):]
+    phone = phone[:phone.index(".post-body figcaption")]
+    assert ".post-body .img-small { max-width: 50%; }" in phone
+    assert ".post-body .img-medium { max-width: 75%; }" in phone
+    assert "max-width: 100%" not in phone
