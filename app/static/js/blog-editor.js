@@ -21,6 +21,19 @@
     status.textContent = message || '';
   }
 
+  // A status message followed by small buttons, e.g. the size choices after an upload.
+  function sayWithChoices(message, choices, onChoose) {
+    say(message);
+    choices.forEach(function (choice) {
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn';
+      button.textContent = choice;
+      button.addEventListener('click', function () { onChoose(choice); });
+      status.appendChild(button);
+    });
+  }
+
   // ── Text editing ────────────────────────────────────────────────────────
 
   // Replace [start, end) with text, then select [selStart, selEnd). Uses insertText
@@ -92,6 +105,7 @@
     link: link,
     code: code,
     image: function () { fileInput.click(); },
+    size: cycleSize,
     preview: function () { setPreview(!root.classList.contains('previewing')); }
   };
 
@@ -109,6 +123,51 @@
 
   // ── Images ──────────────────────────────────────────────────────────────
 
+  var SIZES = ['small', 'medium', 'full'];
+  var SIZE_SUFFIX = /\s*\|\s*(small|medium|full)\s*$/i;
+
+  // Every image in the text: where it is, its alt text (without the size word), its size and URL.
+  function findImages() {
+    var pattern = /!\[([^\]]*)\]\(([^)\s]*)[^)]*\)/g;
+    var found = [], match;
+    while ((match = pattern.exec(ta.value)) !== null) {
+      var size = SIZE_SUFFIX.exec(match[1]);
+      found.push({
+        start: match.index,
+        end: match.index + match[0].length,
+        altEnd: match.index + 2 + match[1].length,
+        alt: match[1].replace(SIZE_SUFFIX, ''),
+        size: size ? size[1].toLowerCase() : 'full',
+        url: match[2]
+      });
+    }
+    return found;
+  }
+
+  // Rewrite the size word in an image's alt text: ![alt|small](url). "full" removes it.
+  function setImageSize(image, size) {
+    var alt = image.alt + (size === 'full' ? '' : '|' + size);
+    var caret = image.start + 2 + alt.length;
+    replaceRange(image.start + 2, image.altEnd, alt, caret, caret);
+    say('Image size: ' + size + '.');
+  }
+
+  function offerSizes(url) {
+    sayWithChoices('Image added. Size:', SIZES, function (size) {
+      var image = findImages().filter(function (item) { return item.url === url; })[0];
+      if (image) { setImageSize(image, size); offerSizes(url); status.firstChild.textContent = 'Image size: ' + size + '. Change:'; }
+      else say('! That image is no longer in the text.');
+    });
+  }
+
+  // Toolbar "size": step the image under the cursor through small, medium, full.
+  function cycleSize() {
+    var caret = ta.selectionStart;
+    var image = findImages().filter(function (item) { return caret >= item.start && caret <= item.end; })[0];
+    if (!image) { say('Put the cursor inside an image — ![alt](url) — then press size.'); return; }
+    setImageSize(image, SIZES[(SIZES.indexOf(image.size) + 1) % SIZES.length]);
+  }
+
   var uploads = 0;
 
   function upload(file) {
@@ -122,7 +181,7 @@
     replaceRange(at, ta.selectionEnd, inserted, at + inserted.length, at + inserted.length);
     say('Uploading image…');
 
-    function finish(text, message) {
+    function finish(text, message, url) {
       // On failure take the padding out too, leaving the text as it was.
       var target = text ? placeholder : inserted;
       var index = ta.value.indexOf(target);
@@ -134,7 +193,8 @@
       } else if (text) {
         replaceRange(caret, caret, text, caret + text.length, caret + text.length);
       }
-      say(message);
+      if (url) offerSizes(url);
+      else say(message);
     }
 
     var data = new FormData();
@@ -151,7 +211,8 @@
       .then(function (result) {
         if (result.ok && result.body.url) {
           var alt = (file.name || 'image').replace(/\.[^.]*$/, '').replace(/[\[\]]/g, '');
-          finish('![' + alt + '](' + result.body.url + ')', 'Image added. Add a caption with ![alt](url "caption").');
+          alt = alt.replace(/\|/g, '-');
+          finish('![' + alt + '](' + result.body.url + ')', '', result.body.url);
         } else {
           finish('', '! ' + (result.body.error || 'Image upload failed. Are you still logged in?'));
         }

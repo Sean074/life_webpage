@@ -126,7 +126,7 @@ None. No transitions, no animations, no skeleton loaders. If something takes tim
 
 ## Page-specific Notes
 
-**Blog** — wide measure for reading (65ch), generous vertical spacing between sections, no sidebar. Posts may contain images (scaled to the column, optional muted caption beneath) and highlighted text in the single highlight colour — no other text colours, sizes or highlight colours. The post editor is a Markdown textarea with a row of small text-labelled buttons and a server-rendered preview; it uses the dashboard width (`960px`) so the preview can sit beside the text.
+**Blog** — wide measure for reading (65ch), generous vertical spacing between sections, no sidebar. Posts may contain images (scaled to the column, or to a fixed third or two thirds of it; optional muted caption beneath) and highlighted text in the single highlight colour — no other text colours, sizes or highlight colours. The post editor is a Markdown textarea with a row of small text-labelled buttons and a server-rendered preview; it uses the dashboard width (`960px`) so the preview can sit beside the text.
 
 **Gallery** — CSS grid of thumbnails, uniform square aspect ratio, no captions by default (reveal on hover via `title` attribute tooltip). Lightbox (high-resolution image in an overlay) is approved for the gallery. No lightbox on any other page.
 
