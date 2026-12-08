@@ -203,15 +203,53 @@ Add this line:
 
 This runs at 02:00 nightly. `docker ps -q -f name=life` resolves the current container ID by name — it survives redeployments. Logs accumulate at `/var/log/life-backup.log` on the host.
 
-#### Weekly off-server rsync to laptop
+#### Offsite backup to the Mac mini
 
-Add to your laptop's crontab (`crontab -e` on macOS):
+The nightly backups above sit on the same disk as the live data, so they do not survive losing the VPS. `scripts/backup_pull.sh` runs on the Mac mini each day and pulls the whole data volume over SSH into dated snapshots:
 
 ```
-0 9 * * 0  rsync -avz --delete root@<server-ip>:/var/lib/dokploy/volumes/life-data/backups/ ~/backups/life/ >> ~/Library/Logs/life-backup-rsync.log 2>&1
+~/Backups/life/
+  latest -> snapshots/YYYY-MM-DD     # newest snapshot that passed its checks
+  snapshots/YYYY-MM-DD/
+    images/ posts/ blog-images/ ...  # the live files, including gallery images
+    backups/YYYY-MM-DD/app.db        # the database copies made by backup.sh
 ```
 
-This runs every Sunday at 09:00 and mirrors only the `backups/` subdirectory (not the live database files).
+- Unchanged files are hard-linked to the previous snapshot, so each snapshot is complete but only changes use disk space.
+- The live `app.db` is deliberately not copied (copying a SQLite file mid-write can corrupt the copy). The database comes from the nightly `backups/<date>/app.db`, so **the VPS cron above must be running**. The pull fails if the newest database copy is more than 2 days old or fails `PRAGMA integrity_check`.
+- Kept: the newest 30 snapshots, plus the first snapshot of each of the last 12 months.
+- The snapshots hold the financial data unencrypted. Keep FileVault on.
+
+**Install (once, on the Mac mini):**
+
+1. Create a dedicated SSH key with no passphrase (the job runs unattended) and authorise it on the VPS:
+   ```bash
+   ssh-keygen -t ed25519 -f ~/.ssh/life_backup -N "" -C "life-backup"
+   ssh-copy-id -i ~/.ssh/life_backup.pub root@<server-ip>
+   ```
+2. Copy the script and the schedule into place (from a checkout of this repo):
+   ```bash
+   mkdir -p ~/bin ~/.config ~/Library/LaunchAgents
+   cp scripts/backup_pull.sh ~/bin/life-backup-pull.sh && chmod +x ~/bin/life-backup-pull.sh
+   cp scripts/com.life.backup-pull.plist ~/Library/LaunchAgents/
+   ```
+3. Write the settings file `~/.config/life-backup.env` (never commit it; it names the server):
+   ```bash
+   LIFE_BACKUP_SOURCE="root@<server-ip>:/var/lib/dokploy/volumes/life-data/"
+   LIFE_BACKUP_SSH_KEY="$HOME/.ssh/life_backup"
+   # HEARTBEAT_URL="https://..."   # optional: fetched only after a fully successful run
+   ```
+4. Run it once by hand and read the output. The first run copies everything; later runs are quick.
+   ```bash
+   ~/bin/life-backup-pull.sh
+   ls ~/Backups/life/latest/
+   ```
+5. Schedule it (daily at 04:30 local time; a sleeping Mac runs it on wake):
+   ```bash
+   launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.life.backup-pull.plist
+   ```
+
+The job is a LaunchAgent, so it only runs while that user is logged in on the Mac mini. Output goes to `~/Library/Logs/life-backup.log`. Every failure exits non-zero and skips the heartbeat, so point a heartbeat monitor at `HEARTBEAT_URL` to be told when a night is missed. To run the job on demand: `launchctl kickstart gui/$(id -u)/com.life.backup-pull`.
 
 #### Restoring from a backup
 

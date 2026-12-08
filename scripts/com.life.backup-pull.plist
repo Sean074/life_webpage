@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Runs scripts/backup_pull.sh on the Mac mini every day at 04:30 local time.
+     Install steps are in docs/deploy.md (Offsite backup). If the Mac is asleep
+     at 04:30, launchd runs the job when it next wakes. -->
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.life.backup-pull</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>-c</string>
+        <string>mkdir -p "$HOME/Library/Logs" &amp;&amp; exec "$HOME/bin/life-backup-pull.sh" &gt;&gt; "$HOME/Library/Logs/life-backup.log" 2&gt;&amp;1</string>
+    </array>
+    <key>StartCalendarInterval</key>
+    <dict>
+        <key>Hour</key>
+        <integer>4</integer>
+        <key>Minute</key>
+        <integer>30</integer>
+    </dict>
+</dict>
+</plist>
