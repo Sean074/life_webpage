@@ -24,6 +24,7 @@ from app.routes.wealth import router as wealth_router
 from app.routes.health import router as health_router
 from app.routes.today import router as today_router
 from app.routes.projects import router as projects_router
+from app.services import blog as blog_service
 from app.services.blog import get_recent_posts
 from app.templates_config import templates
 
@@ -37,6 +38,7 @@ _IMAGES_DIR = _ROOT / "data" / "images"
 async def lifespan(app: FastAPI):
     check_secret_key()
     _IMAGES_DIR.mkdir(parents=True, exist_ok=True)  # gitignored; absent on a fresh install
+    blog_service.ensure_posts_dir()  # data/posts, seeded once from content/posts
     expenses_model.init_db()
     health_model.init_db()
     wealth_model.init_db(seed_accounts=wealth_svc.latest_accounts_from_csv())

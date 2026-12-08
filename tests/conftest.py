@@ -50,8 +50,13 @@ def db_path(tmp_path_factory) -> Path:
 
 
 @pytest.fixture
-def app_env(monkeypatch, db_path):
-    """Point every DB_PATH at the temp database and give the app a valid dev environment."""
+def app_env(monkeypatch, db_path, tmp_path):
+    """Point every DB_PATH at the temp database and give the app a valid dev environment.
+
+    Blog posts go to a per-test directory, seeded from content/posts/ when the app starts,
+    so the real data/posts/ is never read or written.
+    """
+    monkeypatch.setattr(importlib.import_module("app.services.blog"), "POSTS_DIR", str(tmp_path / "posts"))
     monkeypatch.setenv("SECRET_KEY", "test-secret-key-not-for-production")
     monkeypatch.setenv("HTTPS_ONLY", "false")
     for name in _DB_MODULES:

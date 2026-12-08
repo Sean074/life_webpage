@@ -101,9 +101,9 @@ app/
   templates/          # Jinja2 HTML
   static/             # CSS, JS, images
 content/
-  posts/              # Markdown blog posts
+  posts/              # Seed blog posts — copied to data/posts/ on first run
   art/                # Image assets
-data/                 # SQLite DB and financial data (never committed)
+data/                 # SQLite DB, images, blog posts and financial data (never committed)
 migrations/           # Plain .sql files — apply in order
 scripts/
   create_user.py      # Add users to the DB
