@@ -130,6 +130,9 @@ Completed tasks moved from `todo.md`. Ordered by phase then approximate completi
 - [x] **JS local date defaults** — 2026-06-06
   - Inline script in `base.html` sets all `input[type=date]` fields with no value to browser local date, fixing UTC-vs-local mismatch for form defaults.
 
+- [x] **Uptime monitoring** — 2026-12-09
+  - UptimeRobot monitor (free plan) on `/healthz` every 5 minutes with email alerts; shows Up and the test alert was sent. No code change: `/healthz` already runs a database query. Documented in `docs/deploy.md` under "Uptime monitoring", along with `APP_TIMEZONE` in the environment step.
+
 ---
 
 ## Phase 5 — Secrets vault (prerequisites)

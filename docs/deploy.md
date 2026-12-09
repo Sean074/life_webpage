@@ -48,7 +48,10 @@ In the application's **Environment** tab, add:
 ```
 SECRET_KEY=<generate with: python3 -c "import secrets; print(secrets.token_hex(32))">
 HTTPS_ONLY=true
+APP_TIMEZONE=America/Los_Angeles
 ```
+
+`APP_TIMEZONE` is the IANA zone that decides what "today" means on `/today`; the container clock is UTC. A misspelled name silently falls back to UTC, so after changing it, open `/today` after 4 pm Pacific (midnight UTC) and check it still shows the current date.
 
 With `HTTPS_ONLY=true` the app refuses to start if `SECRET_KEY` is unset, empty, or still the dev default. If the container exits immediately after a deploy, check the Logs tab for `SECRET_KEY is unset`.
 
@@ -153,6 +156,13 @@ All UI references below mean **https://app.dokploy.com**.
 | Restart app | Dokploy UI → application → **Restart** |
 | Add a user | Dokploy UI → application → **Terminal** → `python scripts/create_user.py --username X --role user` |
 | Manual backup | `docker exec $(docker ps -q -f name=life) bash /app/scripts/backup.sh` |
+| Check uptime | UptimeRobot dashboard (https://dashboard.uptimerobot.com) |
+
+### Uptime monitoring
+
+An UptimeRobot monitor (free plan, set up 9 Dec 2026) requests `https://<domain>/healthz` every 5 minutes and emails an alert when it fails and again when it recovers. `/healthz` opens the database read-only and runs a query, so it reports down when either the app or the database is broken. The UptimeRobot account is separate from the site: nothing is installed on the server and no script is added to any page.
+
+An alert during a deploy is normal only if it clears within one or two checks. If it stays down, look at the Dokploy **Logs** tab first.
 
 ---
 
