@@ -1,6 +1,7 @@
 import secrets
+from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.auth import CSRF_COOKIE_NAME, _CSRF_COOKIE_KWARGS, require_admin, require_auth, verify_csrf
@@ -23,16 +24,20 @@ def _record_snapshot() -> None:
 
 
 @router.get("", response_class=HTMLResponse)
-async def wealth_index(request: Request, user: dict = Depends(require_auth)):
+async def wealth_index(request: Request, dollars: Optional[str] = None,
+                       user: dict = Depends(require_auth)):
     today = today_service.local_today()
+    todays_dollars = dollars == "today"     # anything else is the default, future dollars
     accounts = wealth_model.get_accounts()
     params = wealth_model.get_projection_params()
     net_worth = wealth_svc.current_net_worth(accounts)
     as_of = wealth_svc.as_of_date(accounts, today)
     history = wealth_svc.merged_history(
         wealth_svc.load_history(), wealth_model.get_snapshots(), as_of, net_worth, bool(accounts))
-    projection = wealth_svc.run_projection(params, net_worth, as_of)
-    backward_projection = wealth_svc.run_backward_projection(params, net_worth, as_of)
+    blend = wealth_svc.blended_return(accounts, params)
+    model = wealth_svc.model_params(params, accounts)
+    projection = wealth_svc.run_projection(model, net_worth, as_of)
+    backward_projection = wealth_svc.run_backward_projection(model, net_worth, as_of)
     token = secrets.token_hex(16)
     resp = templates.TemplateResponse(request, "wealth/index.html", {
         "user": user,
@@ -44,8 +49,12 @@ async def wealth_index(request: Request, user: dict = Depends(require_auth)):
         "as_of": as_of.isoformat(),
         "as_of_label": f"{as_of.day} {as_of.strftime('%b %Y')}",
         "projection": projection,
-        "chart": wealth_svc.chart_series(history, backward_projection, projection, as_of, net_worth),
+        "todays_dollars": todays_dollars,
+        "chart": wealth_svc.chart_series(
+            history, backward_projection, projection, as_of, net_worth,
+            inflation=float(params["inflation_rate"]) if todays_dollars else None),
         "account_types": ACCOUNT_TYPES,
+        "blend": blend,
         "csrf_token": token,
         "today": today.isoformat(),
     })
@@ -141,15 +150,27 @@ async def update_projection(
     retirement_year: int = Form(...),
     retirement_spending_adj: float = Form(...),
     horizon_year: int = Form(...),
+    cash_return_rate: float = Form(...),
+    retirement_income: float = Form(...),
+    retirement_tax_rate: float = Form(...),
+    retirement_income_start_year: int = Form(0),
 ):
-    wealth_model.update_projection_params({
-        "annual_salary": annual_salary,
-        "annual_spending": annual_spending,
-        "salary_growth_rate": salary_growth_rate,
-        "inflation_rate": inflation_rate,
-        "investment_return_rate": investment_return_rate,
-        "retirement_year": retirement_year,
-        "retirement_spending_adj": retirement_spending_adj,
-        "horizon_year": horizon_year,
-    })
+    try:
+        params = wealth_svc.validate_params({
+            "annual_salary": annual_salary,
+            "annual_spending": annual_spending,
+            "salary_growth_rate": salary_growth_rate,
+            "inflation_rate": inflation_rate,
+            "investment_return_rate": investment_return_rate,
+            "retirement_year": retirement_year,
+            "retirement_spending_adj": retirement_spending_adj,
+            "horizon_year": horizon_year,
+            "cash_return_rate": cash_return_rate,
+            "retirement_income": retirement_income,
+            "retirement_tax_rate": retirement_tax_rate,
+            "retirement_income_start_year": retirement_income_start_year,
+        })
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    wealth_model.update_projection_params(params)
     return RedirectResponse("/wealth", status_code=303)

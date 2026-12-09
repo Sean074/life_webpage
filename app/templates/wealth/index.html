@@ -9,7 +9,7 @@
   <p class="net-worth-headline">
     Net worth: <strong>{{ "${:,.0f}".format(net_worth) }}</strong>
   </p>
-  {% if accounts %}<p class="meta">Balances as of {{ as_of_label }}.</p>{% endif %}
+  {% if accounts %}<p class="meta">Balances as of {{ as_of_label }}. All balances are entered in US dollars.</p>{% endif %}
 
   {% if user.role == 'admin' %}
   <details class="admin-panel">
@@ -21,7 +21,7 @@
           <tr>
             <th>Account</th>
             <th>Type</th>
-            <th class="numeric">Balance ($)</th>
+            <th class="numeric">Balance (US$)</th>
           </tr>
         </thead>
         <tbody>
@@ -133,11 +133,11 @@
     <form method="post" action="/wealth/projection" class="projection-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="form-row">
-        <label>Annual salary ($)</label>
+        <label>Annual salary, after tax ($)</label>
         <input type="number" name="annual_salary" value="{{ params.annual_salary }}" step="1000" required>
       </div>
       <div class="form-row">
-        <label>Annual spending ($)</label>
+        <label>Annual spending, living costs ($)</label>
         <input type="number" name="annual_spending" value="{{ params.annual_spending }}" step="1000" required>
       </div>
       <div class="form-row">
@@ -153,6 +153,10 @@
         <input type="number" name="investment_return_rate" value="{{ params.investment_return_rate }}" step="0.001" required>
       </div>
       <div class="form-row">
+        <label>Cash return rate (savings accounts)</label>
+        <input type="number" name="cash_return_rate" value="{{ params.cash_return_rate }}" step="0.001" required>
+      </div>
+      <div class="form-row">
         <label>Retirement year</label>
         <input type="number" name="retirement_year" value="{{ params.retirement_year }}" min="2025" max="2080" required>
       </div>
@@ -161,14 +165,35 @@
         <input type="number" name="retirement_spending_adj" value="{{ params.retirement_spending_adj }}" step="0.01" min="0" max="2" required>
       </div>
       <div class="form-row">
+        <label>Retirement income, per year before tax ($, today's dollars)</label>
+        <input type="number" name="retirement_income" value="{{ params.retirement_income }}" step="100" min="0" required>
+      </div>
+      <div class="form-row">
+        <label>Retirement income starts (year; 0 = at retirement)</label>
+        <input type="number" name="retirement_income_start_year" value="{{ params.retirement_income_start_year }}" min="0" max="2150" required>
+      </div>
+      <div class="form-row">
+        <label>Tax rate in retirement (on that income and on withdrawals)</label>
+        <input type="number" name="retirement_tax_rate" value="{{ params.retirement_tax_rate }}" step="0.01" min="0" max="0.9" required>
+      </div>
+      <div class="form-row">
         <label>Horizon year</label>
         <input type="number" name="horizon_year" value="{{ params.horizon_year }}" min="2025" max="2100" required>
       </div>
+      <p class="meta">Rates are fractions: 0.06 means 6%.</p>
       <button type="submit" class="btn btn-primary">save</button>
     </form>
   </details>
   {% endif %}
 
+  <p class="meta">Return used: {{ "%.2f"|format(blend.rate * 100) }}% a year. {{ "%.0f"|format(blend.cash_share * 100) }}% of net worth is in cash (savings accounts) at {{ "%.1f"|format(params.cash_return_rate * 100) }}%, the rest invested at {{ "%.1f"|format(params.investment_return_rate * 100) }}%; the split is assumed to stay as it is. Salary is after tax{% if params.retirement_income %}; from {{ [params.retirement_income_start_year, params.retirement_year]|max }} a pension of {{ "${:,.0f}".format(params.retirement_income) }} a year in today's dollars{% endif %}{% if params.retirement_tax_rate %}, with {{ "%.0f"|format(params.retirement_tax_rate * 100) }}% tax in retirement{% endif %}.</p>
+  <p id="projection-view">
+    {% if todays_dollars %}
+    Shown in <strong>today's dollars</strong> ({{ as_of_label }}, at {{ "%.1f"|format(params.inflation_rate * 100) }}% inflation) · <a href="/wealth#projection-view">show future dollars</a>
+    {% else %}
+    Shown in <strong>future dollars</strong>, not adjusted for inflation · <a href="/wealth?dollars=today#projection-view">show today's dollars</a>
+    {% endif %}
+  </p>
   <canvas id="projection-chart" height="200"></canvas>
   <p class="meta">Solid line: projection from {{ as_of_label }}, then each year end. Dashed line: the same assumptions run backwards. Grey line: recorded net worth.</p>
 
@@ -185,8 +210,10 @@
           <th>Year</th>
           <th class="numeric">Income</th>
           <th class="numeric">Spending</th>
+          <th class="numeric">Tax</th>
           <th class="numeric">Inv. growth</th>
           <th class="numeric">Net worth</th>
+          <th class="numeric">In today's $</th>
         </tr>
       </thead>
       <tbody>
@@ -195,14 +222,16 @@
           <td>{{ row.year }}{% if row.part_year %} *{% endif %}</td>
           <td class="numeric">{{ "${:,.0f}".format(row.income) }}</td>
           <td class="numeric">{{ "${:,.0f}".format(row.spending) }}</td>
+          <td class="numeric">{{ "${:,.0f}".format(row.tax) }}</td>
           <td class="numeric">{{ "${:,.0f}".format(row.investment_growth) }}</td>
           <td class="numeric">{{ "${:,.0f}".format(row.net_worth) }}</td>
+          <td class="numeric">{{ "${:,.0f}".format(row.real_net_worth) }}</td>
         </tr>
         {% endfor %}
       </tbody>
     </table>
     </div>
-    <p class="meta">Net worth is at 31 December of each year.{% if projection and projection[0].part_year %} * {{ projection[0].year }} covers only {{ as_of_label }} to the end of the year.{% endif %}</p>
+    <p class="meta">Net worth is at 31 December of each year. "In today's $" is the same figure in {{ as_of_label }} buying power, at {{ "%.1f"|format(params.inflation_rate * 100) }}% inflation; income, spending and growth are in future dollars.{% if projection and projection[0].part_year %} * {{ projection[0].year }} covers only {{ as_of_label }} to the end of the year.{% endif %}</p>
   </details>
 
 <script src="{{ static_url('js/chart.umd.min.js') }}"></script>
