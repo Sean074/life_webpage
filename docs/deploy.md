@@ -160,7 +160,7 @@ All UI references below mean **https://app.dokploy.com**.
 
 ### Uptime monitoring
 
-An UptimeRobot monitor (free plan, set up 9 Dec 2026) requests `https://<domain>/healthz` every 5 minutes and emails an alert when it fails and again when it recovers. `/healthz` opens the database read-only and runs a query, so it reports down when either the app or the database is broken. The UptimeRobot account is separate from the site: nothing is installed on the server and no script is added to any page.
+An UptimeRobot monitor (free plan, set up 9 Dec 2026) requests `https://<domain>/healthz` every 5 minutes and emails an alert when it fails and again when it recovers. `/healthz` opens the database read-only and runs a query, so it reports down when either the app or the database is broken. It answers `HEAD` as well as `GET`, because UptimeRobot's free plan probes with `HEAD`; without that every check came back `405 Method Not Allowed` and the monitor showed the site as down. The UptimeRobot account is separate from the site: nothing is installed on the server and no script is added to any page.
 
 An alert during a deploy is normal only if it clears within one or two checks. If it stays down, look at the Dokploy **Logs** tab first.
 

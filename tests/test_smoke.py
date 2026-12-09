@@ -23,6 +23,11 @@ def test_healthz(client):
     assert r.json() == {"ok": True}
 
 
+def test_healthz_answers_head(client):
+    # UptimeRobot's free plan probes with HEAD; a 405 here reads as an outage.
+    assert client.head("/healthz").status_code == 200
+
+
 def test_public_pages_render(client):
     for path in ["/", "/blog", "/gallery", "/projects", "/login"]:
         r = client.get(path)
