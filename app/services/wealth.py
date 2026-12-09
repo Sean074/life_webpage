@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import math
 import re
 from datetime import date, datetime
 from pathlib import Path
@@ -118,8 +119,70 @@ def latest_accounts_from_csv() -> list[dict]:
     return accounts
 
 
+CASH_TYPE = "savings"
+
+
 def current_net_worth(accounts: list[dict]) -> float:
+    """Total of all balances, which are all entered in US dollars (overseas accounts
+    are converted by hand before entry). Liabilities are entered as negative balances."""
     return round(sum(a["balance"] for a in accounts), 2)
+
+
+def blended_return(accounts: list[dict], params: dict) -> dict:
+    """One return rate for the whole net worth, weighted by today's split between
+    cash (accounts of type 'savings', at the cash rate) and everything else (at the
+    investment rate). The split is assumed to stay as it is today.
+    """
+    inv = float(params["investment_return_rate"])
+    cash_rate = float(params.get("cash_return_rate", inv))
+    total = sum(a["balance"] for a in accounts)
+    cash = sum(a["balance"] for a in accounts if a.get("type") == CASH_TYPE)
+    share = min(max(cash / total, 0.0), 1.0) if total > 0 else 0.0
+    return {"cash_share": share, "rate": share * cash_rate + (1 - share) * inv}
+
+
+def model_params(params: dict, accounts: list[dict]) -> dict:
+    """The assumptions as the projection uses them: the stored ones, with the
+    investment return replaced by the blended return for these accounts."""
+    return {**params, "investment_return_rate": blended_return(accounts, params)["rate"]}
+
+
+_PARAM_RANGES = {
+    # name: (low, high) inclusive. Rates are fractions: 0.06 is 6%.
+    "annual_salary": (0, 10_000_000),
+    "annual_spending": (0, 10_000_000),
+    "salary_growth_rate": (-0.2, 0.3),
+    "inflation_rate": (-0.05, 0.3),
+    "investment_return_rate": (-0.2, 0.3),
+    "cash_return_rate": (-0.05, 0.3),
+    "retirement_year": (2000, 2150),
+    "retirement_spending_adj": (0, 2),
+    "retirement_income": (0, 10_000_000),
+    "retirement_income_start_year": (0, 2150),      # 0 = from the retirement year
+    "retirement_tax_rate": (0, 0.9),
+    "horizon_year": (2000, 2150),
+}
+_INT_PARAMS = {"retirement_year", "horizon_year", "retirement_income_start_year"}
+
+
+def validate_params(raw: dict) -> dict:
+    """Every assumption, checked to be a finite number in a sane range.
+
+    The ranges mainly catch a rate typed as a percentage (6 instead of 0.06),
+    which would otherwise be accepted and wreck the projection.
+    """
+    clean = {}
+    for name, (low, high) in _PARAM_RANGES.items():
+        try:
+            value = float(raw[name])
+        except (KeyError, TypeError, ValueError):
+            raise ValueError(f"Invalid {name.replace('_', ' ')}")
+        if not math.isfinite(value) or not low <= value <= high:
+            raise ValueError(f"{name.replace('_', ' ').capitalize()} must be between {low} and {high}")
+        clean[name] = int(value) if name in _INT_PARAMS else value
+    if 0 < clean["retirement_income_start_year"] < 2000:
+        raise ValueError("Retirement income start year must be 0 or a calendar year")
+    return clean
 
 
 def as_of_date(accounts: list[dict], today: date) -> date:
@@ -159,6 +222,26 @@ def _years_before(day: date, years: int) -> date:
         return day.replace(year=day.year - years, day=28)
 
 
+def years_between(start: date, end: date) -> float:
+    """Years from `start` to `end` (negative when `end` is earlier): whole
+    anniversaries of `start`, plus the days left over as a fraction of 365."""
+    whole = end.year - start.year
+    anniversary = _years_before(start, -whole)
+    if anniversary > end:
+        whole -= 1
+        anniversary = _years_before(start, -whole)
+    return whole + (end - anniversary).days / 365
+
+
+def todays_dollars(value: float, on: date, as_of: date, inflation: float) -> float:
+    """`value` on date `on`, restated in the buying power of `as_of` at a constant inflation rate.
+
+    Future figures shrink and past figures grow. This is the assumed rate from the
+    projection settings applied both ways, not recorded CPI.
+    """
+    return value / (1 + inflation) ** years_between(as_of, on)
+
+
 def _rest_of_year(start: date) -> float:
     """The fraction of `start`'s calendar year still to run, counting `start` itself (1.0 on 1 January)."""
     year_days = (date(start.year + 1, 1, 1) - date(start.year, 1, 1)).days
@@ -195,6 +278,12 @@ def run_projection(params: dict, start_net_worth: float, start: date) -> list[di
     returns and the annual increases are all scaled to that fraction. Every later
     row is a full year. (Stepping a full year from `start` and labelling it with
     the same year put every figure a year ahead of the date it was shown at.)
+
+    Working years: `annual_salary` is after tax, so saving is salary less spending.
+    From `retirement_year`: income is `retirement_income` (before tax, in `start`
+    dollars, rising with inflation), paid from `retirement_income_start_year` if
+    that is later than retirement. `retirement_tax_rate` is taken from both that
+    income and the withdrawals that cover the rest of the spending.
     """
     horizon = int(params["horizon_year"])
     retirement = int(params["retirement_year"])
@@ -205,27 +294,40 @@ def run_projection(params: dict, start_net_worth: float, start: date) -> list[di
     inflation = float(params["inflation_rate"])
     inv_return = float(params["investment_return_rate"])
     retirement_adj = float(params["retirement_spending_adj"])
+    pension = float(params.get("retirement_income", 0.0))
+    pension_from = max(int(params.get("retirement_income_start_year", 0) or 0), retirement)
+    tax_rate = float(params.get("retirement_tax_rate", 0.0))
 
     net_worth = start_net_worth
     rows = []
     for year in range(start.year, horizon + 1):
         part = _rest_of_year(start) if year == start.year else 1.0
-        income = salary * part if year < retirement else 0.0
         spent = spending * part
+        if year < retirement:
+            income, tax = salary * part, 0.0        # salary is entered after tax
+        else:
+            # The pension is taxed, and whatever it does not cover is withdrawn. A
+            # withdrawal is taxed too, so it is grossed up: to spend 80 at 20% tax, take 100.
+            income = pension * part if year >= pension_from else 0.0
+            shortfall = max(spent - income * (1 - tax_rate), 0.0)
+            tax = income * tax_rate + shortfall * tax_rate / (1 - tax_rate)
         inv_growth = net_worth * ((1 + inv_return) ** part - 1)
-        net_worth = net_worth + income - spent + inv_growth
+        net_worth = net_worth + income - spent - tax + inv_growth
         rows.append({
             "year": year,
             "date": date(year, 12, 31).isoformat(),
             "part_year": part < 1.0,
             "income": round(income, 0),
             "spending": round(spent, 0),
+            "tax": round(tax, 0),
             "investment_growth": round(inv_growth, 0),
             "net_worth": round(net_worth, 0),
+            "real_net_worth": round(todays_dollars(net_worth, date(year, 12, 31), start, inflation), 0),
         })
         # Grow for next year
         salary *= (1 + salary_growth) ** part
         spending *= (1 + inflation) ** part
+        pension *= (1 + inflation) ** part          # entered in today's dollars
         if year == retirement - 1:
             spending *= retirement_adj
 
@@ -233,18 +335,24 @@ def run_projection(params: dict, start_net_worth: float, start: date) -> list[di
 
 
 def chart_series(history: list[dict], backward: list[dict], forward: list[dict],
-                 as_of: date, net_worth: float) -> dict:
+                 as_of: date, net_worth: float, inflation: float | None = None) -> dict:
     """The three lines of the projection chart as dated points.
 
     Everything is placed on its real date: recorded history over the 5 years up
     to `as_of`, the backward model on the anniversaries of `as_of`, and the
-    projection starting at `as_of` and then at each year end.
+    projection starting at `as_of` and then at each year end. With `inflation`
+    given, every point is restated in `as_of` dollars.
     """
+    def point(iso: str, value: float) -> dict:
+        if inflation is not None:
+            value = round(todays_dollars(value, date.fromisoformat(iso), as_of, inflation), 0)
+        return {"date": iso, "value": value}
+
     window_start = _years_before(as_of, 5).isoformat()
     return {
-        "actual": [{"date": h["date"], "value": h["net_worth"]} for h in history
+        "actual": [point(h["date"], h["net_worth"]) for h in history
                    if window_start <= h["date"] <= as_of.isoformat()],
-        "backward": [{"date": r["date"], "value": r["net_worth"]} for r in backward],
-        "forward": [{"date": as_of.isoformat(), "value": round(net_worth, 0)}]
-                   + [{"date": r["date"], "value": r["net_worth"]} for r in forward],
+        "backward": [point(r["date"], r["net_worth"]) for r in backward],
+        "forward": [point(as_of.isoformat(), round(net_worth, 0))]
+                   + [point(r["date"], r["net_worth"]) for r in forward],
     }

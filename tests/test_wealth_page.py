@@ -72,3 +72,35 @@ def test_balance_updates_record_dated_snapshots(admin, app_env):
     html = admin.get("/wealth").text
     assert "Balances as of 9 Dec 2026" in html
     assert '"date": "2026-11-30"' in html and '"date": "2026-12-09"' in html   # both reach the charts
+
+
+def test_todays_dollars_view_is_opt_in(admin):
+    default = admin.get("/wealth").text
+    assert "<strong>future dollars</strong>" in default
+    assert 'href="/wealth?dollars=today#projection-view"' in default
+    adjusted = admin.get("/wealth?dollars=today").text
+    assert "<strong>today's dollars</strong>" in adjusted or "<strong>today&#39;s dollars</strong>" in adjusted
+    # an unknown value falls back to the default view
+    assert "<strong>future dollars</strong>" in admin.get("/wealth?dollars=euros").text
+
+
+_ASSUMPTIONS = {
+    "annual_salary": "100000", "annual_spending": "60000", "salary_growth_rate": "0.02",
+    "inflation_rate": "0.03", "investment_return_rate": "0.06", "cash_return_rate": "0.02",
+    "retirement_year": "2035", "retirement_spending_adj": "0.8", "retirement_income": "24000",
+    "retirement_tax_rate": "0.15", "horizon_year": "2060", "retirement_income_start_year": "2038",
+}
+
+
+def test_assumptions_are_validated_and_saved(admin, app_env):
+    token = _token(admin)
+    for name, bad in (("investment_return_rate", "6"), ("retirement_tax_rate", "15"), ("inflation_rate", "3.5")):
+        r = admin.post("/wealth/projection", data={"csrf_token": token, **_ASSUMPTIONS, name: bad})
+        assert r.status_code == 400
+    assert admin.post("/wealth/projection", data={"csrf_token": token, **_ASSUMPTIONS}).status_code == 303
+    assert _run(app_env, "SELECT cash_return_rate, retirement_income, retirement_tax_rate, "
+                         "retirement_year FROM wealth_projection_params") == [(0.02, 24000.0, 0.15, 2035)]
+    html = admin.get("/wealth").text
+    assert 'name="retirement_income" value="24000.0"' in html
+    assert "from 2038 a pension of $24,000 a year" in html
+

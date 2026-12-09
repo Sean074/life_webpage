@@ -38,7 +38,8 @@ def get_accounts() -> list[dict]:
         conn.close()
 
 
-def upsert_account(name: str, balance: float, type_: str, institution: str, last_updated: str, account_id: int | None = None) -> int:
+def upsert_account(name: str, balance: float, type_: str, institution: str, last_updated: str,
+                   account_id: int | None = None) -> int:
     conn = _connect()
     try:
         if account_id:
@@ -91,50 +92,44 @@ def get_snapshots() -> list[dict]:
         conn.close()
 
 
+_PARAM_DEFAULTS = {
+    "annual_salary": 0, "annual_spending": 0,
+    "salary_growth_rate": 0.03, "inflation_rate": 0.025,
+    "investment_return_rate": 0.07, "retirement_year": 2045,
+    "retirement_spending_adj": 0.8, "horizon_year": 2055,
+    "cash_return_rate": 0.03, "retirement_tax_rate": 0.0,
+    "retirement_income": 0.0, "retirement_income_start_year": 0,
+}
+
+
 def get_projection_params() -> dict:
     conn = _connect()
     try:
         row = conn.execute("SELECT * FROM wealth_projection_params WHERE id = 1").fetchone()
         if row:
             return dict(row)
-        defaults = {
-            "id": 1, "annual_salary": 0, "annual_spending": 0,
-            "salary_growth_rate": 0.03, "inflation_rate": 0.025,
-            "investment_return_rate": 0.07, "retirement_year": 2045,
-            "retirement_spending_adj": 0.8, "horizon_year": 2055,
-        }
+        columns = list(_PARAM_DEFAULTS)
         conn.execute(
-            "INSERT INTO wealth_projection_params VALUES (?,?,?,?,?,?,?,?,?)",
-            tuple(defaults[k] for k in ["id","annual_salary","annual_spending","salary_growth_rate",
-                                         "inflation_rate","investment_return_rate","retirement_year",
-                                         "retirement_spending_adj","horizon_year"]),
+            f"INSERT INTO wealth_projection_params (id, {', '.join(columns)}) "
+            f"VALUES (1, {', '.join('?' for _ in columns)})",
+            tuple(_PARAM_DEFAULTS[c] for c in columns),
         )
         conn.commit()
-        return defaults
+        return {"id": 1, **_PARAM_DEFAULTS}
     finally:
         conn.close()
 
 
 def update_projection_params(params: dict):
+    """Store every assumption; `params` must hold all the keys of _PARAM_DEFAULTS."""
+    columns = list(_PARAM_DEFAULTS)
     conn = _connect()
     try:
         conn.execute(
-            """INSERT INTO wealth_projection_params
-               (id, annual_salary, annual_spending, salary_growth_rate, inflation_rate,
-                investment_return_rate, retirement_year, retirement_spending_adj, horizon_year)
-               VALUES (1,?,?,?,?,?,?,?,?)
-               ON CONFLICT(id) DO UPDATE SET
-                 annual_salary=excluded.annual_salary,
-                 annual_spending=excluded.annual_spending,
-                 salary_growth_rate=excluded.salary_growth_rate,
-                 inflation_rate=excluded.inflation_rate,
-                 investment_return_rate=excluded.investment_return_rate,
-                 retirement_year=excluded.retirement_year,
-                 retirement_spending_adj=excluded.retirement_spending_adj,
-                 horizon_year=excluded.horizon_year""",
-            (params["annual_salary"], params["annual_spending"], params["salary_growth_rate"],
-             params["inflation_rate"], params["investment_return_rate"], params["retirement_year"],
-             params["retirement_spending_adj"], params["horizon_year"]),
+            f"INSERT INTO wealth_projection_params (id, {', '.join(columns)}) "
+            f"VALUES (1, {', '.join('?' for _ in columns)}) "
+            f"ON CONFLICT(id) DO UPDATE SET {', '.join(f'{c}=excluded.{c}' for c in columns)}",
+            tuple(params[c] for c in columns),
         )
         conn.commit()
     finally:

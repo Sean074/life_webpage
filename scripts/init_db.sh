@@ -51,4 +51,9 @@ fi
 sqlite3 "$DB" < "$SCRIPT_DIR/../migrations/014_today_todos.sql"
 sqlite3 "$DB" < "$SCRIPT_DIR/../migrations/015_wealth_snapshots.sql"
 
+# 016 uses ALTER TABLE ADD COLUMN — guard for idempotency
+if ! sqlite3 "$DB" "PRAGMA table_info(wealth_projection_params);" | grep -q "|cash_return_rate|"; then
+    sqlite3 "$DB" < "$SCRIPT_DIR/../migrations/016_wealth_cash_pension_tax.sql"
+fi
+
 echo "Database initialisation complete."
