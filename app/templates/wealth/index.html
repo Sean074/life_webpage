@@ -9,6 +9,7 @@
   <p class="net-worth-headline">
     Net worth: <strong>{{ "${:,.0f}".format(net_worth) }}</strong>
   </p>
+  {% if accounts %}<p class="meta">Balances as of {{ as_of_label }}.</p>{% endif %}
 
   {% if user.role == 'admin' %}
   <details class="admin-panel">
@@ -169,6 +170,11 @@
   {% endif %}
 
   <canvas id="projection-chart" height="200"></canvas>
+  <p class="meta">Solid line: projection from {{ as_of_label }}, then each year end. Dashed line: the same assumptions run backwards. Grey line: recorded net worth.</p>
+
+  <h3 class="trend-heading">Five years either side</h3>
+  <canvas id="projection-near-chart" height="200"></canvas>
+  <p class="meta">The same three lines close up. Where the dashed line sits above the grey one, net worth has grown faster than the assumptions; below it, slower.</p>
 
   <details class="projection-detail">
     <summary>Show projection table</summary>
@@ -186,7 +192,7 @@
       <tbody>
         {% for row in projection %}
         <tr{% if row.year == params.retirement_year %} class="retirement-row"{% endif %}>
-          <td>{{ row.year }}</td>
+          <td>{{ row.year }}{% if row.part_year %} *{% endif %}</td>
           <td class="numeric">{{ "${:,.0f}".format(row.income) }}</td>
           <td class="numeric">{{ "${:,.0f}".format(row.spending) }}</td>
           <td class="numeric">{{ "${:,.0f}".format(row.investment_growth) }}</td>
@@ -196,9 +202,10 @@
       </tbody>
     </table>
     </div>
+    <p class="meta">Net worth is at 31 December of each year.{% if projection and projection[0].part_year %} * {{ projection[0].year }} covers only {{ as_of_label }} to the end of the year.{% endif %}</p>
   </details>
 
-<script src="/static/js/chart.umd.min.js"></script>
+<script src="{{ static_url('js/chart.umd.min.js') }}"></script>
 <script>
 (function () {
   const style  = getComputedStyle(document.documentElement);
@@ -237,49 +244,67 @@
     },
   });
 
-  const backProj  = {{ backward_projection | tojson }};
-  const fwdProj   = {{ projection | tojson }};
-  const netWorth  = {{ net_worth }};
+  // Projection charts: every point sits on its real date, so the three lines can be compared.
+  const series = {{ chart | tojson }};
+  const asOf   = new Date({{ as_of | tojson }}).getTime();
+  const YEAR_MS = 365.25 * 24 * 3600 * 1000;
+  const pts = rows => rows.map(r => ({ x: new Date(r.date).getTime(), y: r.value }));
+  const lines = { actual: pts(series.actual), backward: pts(series.backward), forward: pts(series.forward) };
 
-  const currentYear = backProj[backProj.length - 1].year;
-  const cutoffYear  = currentYear - 5;
+  // Draws the three lines, keeping only points between `from` and `to` (timestamps) when given.
+  function projectionChart(canvasId, from, to) {
+    const keep = rows => rows.filter(p => (from == null || p.x >= from) && (to == null || p.x <= to));
+    const actual = keep(lines.actual), backward = keep(lines.backward), forward = keep(lines.forward);
+    const all = [...actual, ...backward, ...forward];
+    if (!all.length) return;
 
-  // Aggregate history by year (last snapshot per year), limited to 5-year window
-  const histByYear = {};
-  histLabels.forEach((d, i) => {
-    const y = parseInt(d.slice(0, 4));
-    if (y >= cutoffYear && y <= currentYear) histByYear[y] = histData[i];
-  });
+    const firstYear = new Date(Math.min(...all.map(p => p.x))).getUTCFullYear();
+    const lastYear  = new Date(Math.max(...all.map(p => p.x)) - 1).getUTCFullYear() + 1;
+    const stepYears = Math.max(1, Math.ceil((lastYear - firstYear) / 10));
+    const line = { borderWidth: 1.5, pointRadius: 2, showLine: true, tension: 0.1, fill: false };
 
-  // Unified x-axis: all years from cutoff through horizon, deduped and sorted
-  const allYears = [...new Set([
-    ...backProj.map(r => r.year),
-    ...fwdProj.map(r => r.year),
-    ...Object.keys(histByYear).map(Number),
-  ])].sort((a, b) => a - b);
+    new Chart(document.getElementById(canvasId), {
+      type: 'scatter',
+      data: {
+        datasets: [
+          { ...line, label: 'Model run backwards', data: backward, borderColor: accent, pointBackgroundColor: accent, borderDash: [5, 5] },
+          { ...line, label: 'Projection',          data: forward,  borderColor: accent, pointBackgroundColor: accent },
+          { ...line, label: 'Recorded',            data: actual,   borderColor: '#888', pointBackgroundColor: '#888' },
+        ],
+      },
+      options: {
+        ...baseOpts,
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: ctx => ctx.dataset.label + ', ' + new Date(ctx.parsed.x).toISOString().slice(0, 10)
+                            + ': $' + Math.round(ctx.parsed.y).toLocaleString('en-US'),
+            },
+          },
+        },
+        scales: {
+          ...baseOpts.scales,
+          x: {
+            type: 'linear',
+            min: Date.UTC(firstYear, 0, 1),
+            max: Date.UTC(lastYear, 0, 1),
+            grid: { color: border, lineWidth: 0.5 },
+            ticks: {
+              font: { family: 'IBM Plex Mono' },
+              stepSize: stepYears * YEAR_MS,
+              // ticks fall within a few days of 1 January; the nudge keeps the label on the right year
+              callback: v => new Date(v + 10 * 24 * 3600 * 1000).getUTCFullYear(),
+            },
+          },
+        },
+      },
+    });
+  }
 
-  const backMap = Object.fromEntries(backProj.map(r => [r.year, r.net_worth]));
-  const fwdMap  = Object.fromEntries(fwdProj.map(r => [r.year, r.net_worth]));
-
-  // Backward projection: dashed, cy-5…cy only
-  const backDataArr = allYears.map(y => backMap[y] ?? null);
-  // Forward projection: solid, anchored at cy then forward
-  const fwdDataArr  = allYears.map(y => y === currentYear ? netWorth : (fwdMap[y] ?? null));
-  // Actual net worth: grey, history snapshots in the 5-year window
-  const actualDataArr = allYears.map(y => histByYear[y] ?? null);
-
-  new Chart(document.getElementById('projection-chart'), {
-    type: 'line',
-    data: {
-      labels: allYears,
-      datasets: [
-        { data: backDataArr,   borderColor: accent, borderWidth: 1.5, borderDash: [5, 5], pointRadius: 2, pointBackgroundColor: accent, tension: 0.1, fill: false },
-        { data: fwdDataArr,    borderColor: accent, borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: accent, tension: 0.1, fill: false },
-        { data: actualDataArr, borderColor: '#888',  borderWidth: 1.5, pointRadius: 2, pointBackgroundColor: '#888', tension: 0.1, fill: false },
-      ],
-    },
-    options: { ...baseOpts, plugins: { legend: { display: false } } },
-  });
+  projectionChart('projection-chart');
+  // The same lines close up: 5 years either side of the balance date, where model and record overlap.
+  projectionChart('projection-near-chart', asOf - 5.05 * YEAR_MS, asOf + 5.05 * YEAR_MS);
 
   function toggleEdit(id) {
     const row = document.getElementById(id);

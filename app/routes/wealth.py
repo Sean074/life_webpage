@@ -14,14 +14,25 @@ router = APIRouter(prefix="/wealth")
 ACCOUNT_TYPES = ["savings", "investment", "retirement", "property", "liability"]
 
 
+def _record_snapshot() -> None:
+    """After any change to the accounts, store the resulting net worth against its as-of date."""
+    accounts = wealth_model.get_accounts()
+    if accounts:
+        as_of = wealth_svc.as_of_date(accounts, today_service.local_today())
+        wealth_model.record_snapshot(as_of.isoformat(), wealth_svc.current_net_worth(accounts))
+
+
 @router.get("", response_class=HTMLResponse)
 async def wealth_index(request: Request, user: dict = Depends(require_auth)):
+    today = today_service.local_today()
     accounts = wealth_model.get_accounts()
     params = wealth_model.get_projection_params()
-    history = wealth_svc.load_history()
     net_worth = wealth_svc.current_net_worth(accounts)
-    projection = wealth_svc.run_projection(params, net_worth)
-    backward_projection = wealth_svc.run_backward_projection(params, net_worth)
+    as_of = wealth_svc.as_of_date(accounts, today)
+    history = wealth_svc.merged_history(
+        wealth_svc.load_history(), wealth_model.get_snapshots(), as_of, net_worth, bool(accounts))
+    projection = wealth_svc.run_projection(params, net_worth, as_of)
+    backward_projection = wealth_svc.run_backward_projection(params, net_worth, as_of)
     token = secrets.token_hex(16)
     resp = templates.TemplateResponse(request, "wealth/index.html", {
         "user": user,
@@ -30,11 +41,13 @@ async def wealth_index(request: Request, user: dict = Depends(require_auth)):
         "params": params,
         "history": history,
         "net_worth": net_worth,
+        "as_of": as_of.isoformat(),
+        "as_of_label": f"{as_of.day} {as_of.strftime('%b %Y')}",
         "projection": projection,
-        "backward_projection": backward_projection,
+        "chart": wealth_svc.chart_series(history, backward_projection, projection, as_of, net_worth),
         "account_types": ACCOUNT_TYPES,
         "csrf_token": token,
-        "today": today_service.local_today().isoformat(),
+        "today": today.isoformat(),
     })
     resp.set_cookie(CSRF_COOKIE_NAME, token, **_CSRF_COOKIE_KWARGS)
     return resp
@@ -62,6 +75,7 @@ async def bulk_update_accounts(
                 )
             except ValueError:
                 pass
+    _record_snapshot()
     return RedirectResponse("/wealth", status_code=303)
 
 
@@ -78,6 +92,7 @@ async def add_account(
     last_updated: str = Form(...),
 ):
     wealth_model.upsert_account(name, balance, type_, institution, last_updated)
+    _record_snapshot()
     return RedirectResponse("/wealth", status_code=303)
 
 
@@ -95,6 +110,7 @@ async def edit_account(
     last_updated: str = Form(...),
 ):
     wealth_model.upsert_account(name, balance, type_, institution, last_updated, account_id=account_id)
+    _record_snapshot()
     return RedirectResponse("/wealth", status_code=303)
 
 
@@ -107,6 +123,7 @@ async def delete_account(
     csrf_token: str = Form(...),
 ):
     wealth_model.delete_account(account_id)
+    _record_snapshot()
     return RedirectResponse("/wealth", status_code=303)
 
 
