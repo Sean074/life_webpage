@@ -75,9 +75,6 @@ Updated 2026-10-31. Closed items moved to `closed_todo.md`.
   - Also add `title="{{ image.title }}"` to the thumbnail `<img>` for a free native hover tooltip on desktop
   - **Not** rendered under the thumbnail itself — keeps the grid visually restrained
   - Audit existing rows and backfill missing titles via the edit flow
-- [ ] **Uptime monitoring**
-  - UptimeRobot (or equivalent) hitting `/healthz` every 5 minutes
-  - Email/push alert on failure
 - [ ] **RSS feeds** (the site's only "follow" mechanism)
   - `GET /blog/feed.xml` — Atom or RSS 2.0, last 20 published posts, full content
   - `GET /gallery/feed.xml` — last 20 uploaded images, title + thumbnail URL in `<enclosure>` or `<media:content>`

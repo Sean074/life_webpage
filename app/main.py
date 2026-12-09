@@ -85,7 +85,8 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
     return templates.TemplateResponse(request, "500.html", {"user": user}, status_code=500)
 
 
-@app.get("/healthz")
+# HEAD as well as GET: uptime monitors probe with HEAD by default.
+@app.api_route("/healthz", methods=["GET", "HEAD"])
 async def healthz():
     try:
         conn = sqlite3.connect(f"{Path(DB_PATH).resolve().as_uri()}?mode=ro", uri=True)
