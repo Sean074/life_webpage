@@ -6,13 +6,14 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.auth import CSRF_COOKIE_NAME, _CSRF_COOKIE_KWARGS, require_admin, require_auth, verify_csrf
 from app.models import expenses as expenses_model
+from app.services import today as today_service
 from app.templates_config import templates
 
 router = APIRouter(prefix="/expenses")
 
 
 def _month_label(months_ago: int) -> str:
-    today = date.today()
+    today = today_service.local_today()
     # Step back by replacing day=1 and subtracting months
     m = today.month - months_ago
     y = today.year + (m - 1) // 12
@@ -27,7 +28,7 @@ async def expenses_index(request: Request, user: dict = Depends(require_auth)):
         "user": user,
         "active": "expenses",
         "csrf_token": token,
-        "today": date.today().isoformat(),
+        "today": today_service.local_today().isoformat(),
         "transactions": expenses_model.get_transactions(),
         "categories": expenses_model.get_categories(),
         "summary": expenses_model.get_summary(),

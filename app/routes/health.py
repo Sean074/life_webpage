@@ -1,5 +1,3 @@
-from datetime import date
-
 import secrets
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -7,6 +5,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from app.auth import CSRF_COOKIE_NAME, _CSRF_COOKIE_KWARGS, require_admin, require_auth, verify_csrf
 from app.models import health as health_model
+from app.services import today as today_service
 from app.templates_config import templates
 
 router = APIRouter(prefix="/health")
@@ -24,7 +23,7 @@ async def health_index(request: Request, user: dict = Depends(require_auth)):
         "records": records,
         "weekly": weekly,
         "summary": summary,
-        "today": date.today().isoformat(),
+        "today": today_service.local_today().isoformat(),
         "csrf_token": token,
     })
     resp.set_cookie(CSRF_COOKIE_NAME, token, **_CSRF_COOKIE_KWARGS)

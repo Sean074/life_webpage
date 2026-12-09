@@ -1,5 +1,3 @@
-from datetime import date
-
 import secrets
 
 from fastapi import APIRouter, Depends, Form, Request
@@ -8,6 +6,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from app.auth import CSRF_COOKIE_NAME, _CSRF_COOKIE_KWARGS, require_admin, require_auth, verify_csrf
 from app.models import wealth as wealth_model
 from app.services import wealth as wealth_svc
+from app.services import today as today_service
 from app.templates_config import templates
 
 router = APIRouter(prefix="/wealth")
@@ -35,7 +34,7 @@ async def wealth_index(request: Request, user: dict = Depends(require_auth)):
         "backward_projection": backward_projection,
         "account_types": ACCOUNT_TYPES,
         "csrf_token": token,
-        "today": date.today().isoformat(),
+        "today": today_service.local_today().isoformat(),
     })
     resp.set_cookie(CSRF_COOKIE_NAME, token, **_CSRF_COOKIE_KWARGS)
     return resp
@@ -50,7 +49,7 @@ async def bulk_update_accounts(
     last_updated: str = Form(None),
 ):
     if last_updated is None:
-        last_updated = date.today().isoformat()
+        last_updated = today_service.local_today().isoformat()
     form = await request.form()
     accounts = wealth_model.get_accounts()
     for acct in accounts:

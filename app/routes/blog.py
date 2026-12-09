@@ -1,6 +1,5 @@
 import re
 import secrets
-from datetime import date
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -15,6 +14,7 @@ from app.auth import (
 )
 from app.services import blog as blog_svc
 from app.services import blog_images
+from app.services import today as today_service
 from app.templates_config import templates
 
 router = APIRouter()
@@ -49,6 +49,7 @@ async def blog_new_get(request: Request, user=Depends(require_auth)):
         "active": "blog",
         "csrf_token": token,
         "errors": {},
+        "today": today_service.local_today().isoformat(),
     })
     resp.set_cookie(CSRF_COOKIE_NAME, token, **_CSRF_COOKIE_KWARGS)
     return resp
@@ -83,11 +84,12 @@ async def blog_new_post(
             "csrf_token": new_csrf,
             "errors": errors,
             "values": {"title": title, "slug": slug, "date": date_str, "tags": tags, "body": body},
+            "today": today_service.local_today().isoformat(),
         }, status_code=422)
         resp.set_cookie(CSRF_COOKIE_NAME, new_csrf, **_CSRF_COOKIE_KWARGS)
         return resp
 
-    post_date = date_str or str(date.today())
+    post_date = date_str or today_service.local_today().isoformat()
     try:
         blog_svc.create_post(slug_clean, title.strip(), post_date, tags, body.strip())
     except FileExistsError:
@@ -99,6 +101,7 @@ async def blog_new_post(
             "csrf_token": new_csrf,
             "errors": errors,
             "values": {"title": title, "slug": slug, "date": date_str, "tags": tags, "body": body},
+            "today": today_service.local_today().isoformat(),
         }, status_code=422)
         resp.set_cookie(CSRF_COOKIE_NAME, new_csrf, **_CSRF_COOKIE_KWARGS)
         return resp
