@@ -68,6 +68,29 @@ def delete_account(account_id: int):
         conn.close()
 
 
+def record_snapshot(date: str, net_worth: float) -> None:
+    """Store the net worth for a date, replacing an earlier figure for the same date."""
+    conn = _connect()
+    try:
+        conn.execute(
+            "INSERT INTO wealth_snapshots (date, net_worth) VALUES (?, ?) "
+            "ON CONFLICT(date) DO UPDATE SET net_worth = excluded.net_worth",
+            (date, net_worth),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_snapshots() -> list[dict]:
+    conn = _connect()
+    try:
+        rows = conn.execute("SELECT date, net_worth FROM wealth_snapshots ORDER BY date").fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
 def get_projection_params() -> dict:
     conn = _connect()
     try:
