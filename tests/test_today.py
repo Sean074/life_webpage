@@ -343,3 +343,13 @@ def test_page_shows_trends(admin, app_env):
     assert "$60<" in december and "$140 under" in december
     november = re.search(r"<td>Nov 2026.*?</tr>", html, re.S).group(0)
     assert "$230<" in november and "! $30 over" in november
+
+
+@pytest.mark.parametrize("path", ["/expenses", "/health", "/wealth", "/blog/new"])
+def test_other_pages_default_to_the_app_timezone_day(admin, path):
+    # These forms used the server clock (UTC) or the browser's date, so they could
+    # disagree with /today by a day. All of them now offer the APP_TIMEZONE day.
+    page = admin.get(path)
+    assert page.status_code == 200
+    assert f'value="{TODAY.isoformat()}"' in page.text
+

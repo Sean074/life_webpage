@@ -29,7 +29,7 @@
 
     <div class="form-row">
       <label for="date_str">Date</label>
-      <input type="date" id="date_str" name="date_str" value="{{ values.date if values else '' }}">
+      <input type="date" id="date_str" name="date_str" value="{{ (values.date if values else '') or today }}">
     </div>
 
     <div class="form-row">
