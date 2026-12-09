@@ -250,6 +250,11 @@
     },
   };
 
+  // Tooltip text for a point whose x is a timestamp: "2026-02-28: $1,234,567"
+  const dateLabel = ctx => (ctx.dataset.label ? ctx.dataset.label + ', ' : '')
+    + new Date(ctx.parsed.x).toISOString().slice(0, 10)
+    + ': $' + Math.round(ctx.parsed.y).toLocaleString('en-US');
+
   const histLabels = {{ history    | map(attribute='date')      | list | tojson }};
   const histData   = {{ history    | map(attribute='net_worth') | list | tojson }};
   const histPoints = histLabels.map((d, i) => ({ x: new Date(d).getTime(), y: histData[i] }));
@@ -258,6 +263,11 @@
     data: { datasets: [{ data: histPoints, borderColor: accent, borderWidth: 1.5, pointRadius: 3, pointBackgroundColor: accent, showLine: true, tension: 0.1, fill: false }] },
     options: {
       ...baseOpts,
+      plugins: {
+        legend: { display: false },
+        // the x value is a timestamp: show it as a date, with the amount in whole dollars
+        tooltip: { callbacks: { label: dateLabel } },
+      },
       scales: {
         ...baseOpts.scales,
         x: {
@@ -305,12 +315,7 @@
         ...baseOpts,
         plugins: {
           legend: { display: false },
-          tooltip: {
-            callbacks: {
-              label: ctx => ctx.dataset.label + ', ' + new Date(ctx.parsed.x).toISOString().slice(0, 10)
-                            + ': $' + Math.round(ctx.parsed.y).toLocaleString('en-US'),
-            },
-          },
+          tooltip: { callbacks: { label: dateLabel } },
         },
         scales: {
           ...baseOpts.scales,

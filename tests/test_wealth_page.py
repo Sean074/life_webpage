@@ -46,6 +46,8 @@ def _token(client, path="/wealth"):
 
 def test_page_renders_with_no_accounts(admin):
     html = admin.get("/wealth").text
+    # every chart's hover text goes through the date formatter (x values are timestamps)
+    assert html.count("tooltip: { callbacks: { label: dateLabel } }") == 2
     assert "Net worth" in html
     assert "Balances as of" not in html
 
