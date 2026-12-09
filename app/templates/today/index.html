@@ -3,6 +3,20 @@
 
 {% block content %}
 
+{% macro plan_form(plan_date, fields, prefix) %}
+<form method="post" action="/today/todos" class="todo-plan">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="plan_date" value="{{ plan_date }}">
+  <input type="hidden" name="day" value="{{ day }}">
+  {% for text in fields %}
+  <input type="text" id="{{ prefix }}-{{ loop.index }}" name="item{{ loop.index }}" value="{{ text }}"
+         maxlength="{{ todo_max_len }}" autocomplete="off"
+         aria-label="Item {{ loop.index }}" placeholder="{{ loop.index }}.">
+  {% endfor %}
+  <button type="submit" class="btn btn-primary today-submit">save list</button>
+</form>
+{% endmacro %}
+
 <h1>Today</h1>
 
 <!-- ── Discretionary budget ───────────────────────── -->
@@ -40,6 +54,44 @@
   </details>
   {% endif %}
 </section>
+
+<!-- ── To-do ───────────────────────────────────────── -->
+<h2>To-do — {{ day_label }}</h2>
+{% if day_todos %}
+<ul class="todo-list">
+  {% for t in day_todos %}
+  <li class="todo-item">
+    <span class="todo-text{% if t.done == 1 %} todo-done{% endif %}">{{ t.text }}</span>
+    {% if user.role == 'admin' %}
+    <form method="post" action="/today/todos/mark" class="todo-marks">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="todo_date" value="{{ day }}">
+      <input type="hidden" name="position" value="{{ t.position }}">
+      <button type="submit" name="state" value="{{ 'clear' if t.done == 1 else 'done' }}"
+              class="todo-mark{% if t.done == 1 %} on{% endif %}" aria-pressed="{{ 'true' if t.done == 1 else 'false' }}">done</button>
+      <button type="submit" name="state" value="{{ 'clear' if t.done == 0 else 'not' }}"
+              class="todo-mark{% if t.done == 0 %} on{% endif %}" aria-pressed="{{ 'true' if t.done == 0 else 'false' }}">not done</button>
+    </form>
+    {% else %}
+    <span class="meta">{{ 'done' if t.done == 1 else 'not done' if t.done == 0 else 'not marked' }}</span>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="meta">Nothing planned for {{ day_label }}.</p>
+{% endif %}
+{% if todo_score.marked %}
+<p>Last 7 days: {{ todo_score.done }} of {{ todo_score.marked }} done ({{ todo_score.pct }}%)</p>
+{% else %}
+<p class="meta">Last 7 days: nothing marked yet.</p>
+{% endif %}
+{% if user.role == 'admin' %}
+<details class="admin-panel">
+  <summary>{{ 'Edit this list' if day_todos else 'Write a list for ' ~ day_label }}</summary>
+  {{ plan_form(day, day_plan, 'plan-day') }}
+</details>
+{% endif %}
 
 {% if user.role == 'admin' %}
 
@@ -113,6 +165,15 @@
   <button type="submit" class="btn btn-primary today-submit">save health</button>
 </form>
 
+{% if is_today %}
+<!-- ── Plan tomorrow ───────────────────────────────── -->
+{% set tomorrow_count = tomorrow_plan|select|list|length %}
+<details class="admin-panel">
+  <summary>Plan tomorrow{% if tomorrow_count %} · {{ tomorrow_count }} set{% endif %}</summary>
+  {{ plan_form(tomorrow, tomorrow_plan, 'plan-tomorrow') }}
+</details>
+{% endif %}
+
 {% endif %}
 
 <!-- ── Last 7 days ─────────────────────────────────── -->
@@ -124,6 +185,7 @@
       <th class="numeric">Exercise</th>
       <th class="numeric">Drinks</th>
       <th class="numeric">TV</th>
+      <th class="numeric">Tasks</th>
     </tr>
   </thead>
   <tbody>
@@ -139,13 +201,12 @@
       {% else %}
       <td class="numeric week-missing" colspan="3">not logged</td>
       {% endif %}
+      <td class="numeric{% if not row.todo or row.todo.startswith('?') %} week-missing{% endif %}">{{ row.todo or '–' }}</td>
     </tr>
     {% endfor %}
   </tbody>
 </table>
-{% if user.role == 'admin' %}
-<p class="meta">Tap a day to log or correct it.</p>
-{% endif %}
+<p class="meta">{% if user.role == 'admin' %}Tap a day to log or correct it. {% endif %}Tasks is to-do items done of planned; ? means nothing is marked yet.</p>
 
 <!-- ── Trends ──────────────────────────────────────── -->
 {% macro dir(d) %}{% if d == 'up' %}<span class="trend-dir" title="up on the week before">&uarr;</span>{% elif d == 'down' %}<span class="trend-dir" title="down on the week before">&darr;</span>{% endif %}{% endmacro %}
