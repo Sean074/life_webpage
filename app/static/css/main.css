@@ -959,6 +959,64 @@ canvas {
   outline: 2px solid var(--accent);
 }
 
+/* To-do list: text on the left, two submit buttons drawn like the tap buttons */
+.todo-list {
+  list-style: none;
+  margin: 0.75rem 0;
+  padding: 0;
+}
+
+.todo-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.todo-text {
+  flex: 1 1 12rem;
+  overflow-wrap: anywhere;
+}
+
+.todo-done {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.todo-marks {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.todo-mark {
+  min-height: 44px;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 1rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.todo-mark.on {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+
+.todo-plan {
+  margin-top: 0.75rem;
+}
+
+.todo-plan input[type="text"] {
+  margin-bottom: 0.5rem;
+}
+
 .today-entries,
 .week-table {
   margin-bottom: 1.5rem;

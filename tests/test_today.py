@@ -116,7 +116,7 @@ def _execute(db_path, sql, params=()):
 def admin(client, app_env, monkeypatch):
     """A logged-in admin client on a fixed day, with empty expense/health/budget tables."""
     monkeypatch.setattr(svc, "local_today", lambda: TODAY)
-    for table in ("transactions", "health_records", "settings"):
+    for table in ("transactions", "health_records", "settings", "todos"):
         _execute(app_env, f"DELETE FROM {table}")
     _execute(app_env, "INSERT OR REPLACE INTO users (username, password_hash, role) VALUES (?, ?, ?)",
              ("todayadmin", hash_password("a long password"), "admin"))
@@ -352,4 +352,127 @@ def test_other_pages_default_to_the_app_timezone_day(admin, path):
     page = admin.get(path)
     assert page.status_code == 200
     assert f'value="{TODAY.isoformat()}"' in page.text
+
+
+# ── To-do list ────────────────────────────────────────────────────────────────
+
+def _todo(day, position, done):
+    return {"date": day, "position": position, "text": f"item {position}", "done": done}
+
+
+def test_todo_score_counts_only_marked_items():
+    assert svc.todo_score([]) == {"done": 0, "marked": 0, "pct": None}
+    # 2 done, 1 not done, 1 unmarked: 2 of 3, the unmarked item is left out
+    todos = [_todo("2026-12-07", 1, 1), _todo("2026-12-07", 2, 0),
+             _todo("2026-12-08", 1, 1), _todo("2026-12-08", 2, None)]
+    assert svc.todo_score(todos) == {"done": 2, "marked": 3, "pct": 67}
+    # two planned and both done is a full score, not two thirds
+    assert svc.todo_score([_todo("2026-12-08", 1, 1), _todo("2026-12-08", 2, 1)])["pct"] == 100
+
+
+def test_todo_cell():
+    assert svc.todo_cell([]) == ""
+    assert svc.todo_cell([_todo("d", 1, None), _todo("d", 2, None)]) == "?/2"
+    assert svc.todo_cell([_todo("d", 1, 1), _todo("d", 2, 0), _todo("d", 3, None)]) == "1/3"
+
+
+def test_validate_plan_and_mark():
+    tomorrow = TODAY + timedelta(days=1)
+    assert svc.validate_plan(tomorrow.isoformat(), ["  call   dentist ", "", "run"], TODAY) == (
+        tomorrow.isoformat(), ["call dentist", "", "run"])
+    oldest = TODAY - timedelta(days=svc.TRACKER_DAYS - 1)
+    assert svc.validate_plan(oldest.isoformat(), ["a", "b", "c"], TODAY)[0] == oldest.isoformat()
+    for bad_day in (TODAY + timedelta(days=2), oldest - timedelta(days=1)):
+        with pytest.raises(ValueError):
+            svc.validate_plan(bad_day.isoformat(), ["a", "", ""], TODAY)
+    with pytest.raises(ValueError):
+        svc.validate_plan(TODAY.isoformat(), ["x" * (svc.TODO_MAX_LEN + 1), "", ""], TODAY)
+    with pytest.raises(ValueError):
+        svc.validate_plan(TODAY.isoformat(), ["a", "b"], TODAY)
+
+    assert svc.validate_mark(TODAY.isoformat(), "2", "done", TODAY) == (TODAY.isoformat(), 2, 1)
+    assert svc.validate_mark(TODAY.isoformat(), "1", "not", TODAY)[2] == 0
+    assert svc.validate_mark(TODAY.isoformat(), "1", "clear", TODAY)[2] is None
+    for args in ((tomorrow.isoformat(), "1", "done"),      # tomorrow cannot be marked yet
+                 (TODAY.isoformat(), "4", "done"), (TODAY.isoformat(), "x", "done"),
+                 (TODAY.isoformat(), "1", "maybe")):
+        with pytest.raises(ValueError):
+            svc.validate_mark(*args, TODAY)
+
+
+def test_plan_tomorrow_then_mark_on_the_day(admin, app_env):
+    tomorrow = (TODAY + timedelta(days=1)).isoformat()
+    html = admin.get("/today").text
+    assert "Nothing planned for today" in html
+    assert "Last 7 days: nothing marked yet" in html
+
+    token = _token(admin)
+    r = admin.post("/today/todos", data={"csrf_token": token, "plan_date": tomorrow,
+                                         "item1": "Call the dentist", "item2": "", "item3": "Run 5k"})
+    assert r.status_code == 303 and r.headers["location"] == "/today"
+    assert _query(app_env, "SELECT position, text, done FROM todos WHERE date = ?", (tomorrow,)) == [
+        (1, "Call the dentist", None), (3, "Run 5k", None)]
+    html = admin.get("/today").text
+    assert "Plan tomorrow · 2 set" in html
+    assert 'value="Call the dentist"' in html      # the plan form is pre-filled
+
+    # the day itself: write today's list, mark two of three
+    token = _token(admin)          # every page load issues a new CSRF token
+    admin.post("/today/todos", data={"csrf_token": token, "plan_date": TODAY.isoformat(),
+                                     "item1": "Write <report>", "item2": "Gym", "item3": "Read"})
+    for position, state in (("1", "done"), ("2", "not")):
+        r = admin.post("/today/todos/mark", data={
+            "csrf_token": token, "todo_date": TODAY.isoformat(), "position": position, "state": state})
+        assert r.status_code == 303
+    assert _query(app_env, "SELECT done FROM todos WHERE date = ? ORDER BY position", (TODAY.isoformat(),)) == [
+        (1,), (0,), (None,)]
+
+    html = admin.get("/today").text
+    assert "Write &lt;report&gt;" in html and "<report>" not in html     # escaped
+    assert "Last 7 days: 1 of 2 done (50%)" in html
+    assert ">1/3</td>" in html                                           # 7-day table column
+
+    # tapping the active button again unmarks the item
+    assert 'name="state" value="clear"' in html
+    token = _token(admin)
+    admin.post("/today/todos/mark", data={
+        "csrf_token": token, "todo_date": TODAY.isoformat(), "position": "2", "state": "clear"})
+    assert "Last 7 days: 1 of 1 done (100%)" in admin.get("/today").text
+
+
+def test_editing_a_list_keeps_marks_on_unchanged_items(admin, app_env):
+    token = _token(admin)
+    day = TODAY.isoformat()
+    admin.post("/today/todos", data={"csrf_token": token, "plan_date": day,
+                                     "item1": "One", "item2": "Two", "item3": "Three"})
+    for position in ("1", "2", "3"):
+        admin.post("/today/todos/mark", data={
+            "csrf_token": token, "todo_date": day, "position": position, "state": "done"})
+    # item 1 unchanged, item 2 reworded, item 3 removed
+    admin.post("/today/todos", data={"csrf_token": token, "plan_date": day,
+                                     "item1": "One", "item2": "Two, properly", "item3": " "})
+    assert _query(app_env, "SELECT position, text, done FROM todos WHERE date = ? ORDER BY position", (day,)) == [
+        (1, "One", 1), (2, "Two, properly", None)]
+
+
+def test_todos_reject_bad_input(admin, app_env):
+    token = _token(admin)
+    day = TODAY.isoformat()
+    far = (TODAY + timedelta(days=2)).isoformat()
+    plan = {"csrf_token": token, "plan_date": day, "item1": "a", "item2": "", "item3": ""}
+    assert admin.post("/today/todos", data={**plan, "plan_date": far}).status_code == 400
+    assert admin.post("/today/todos", data={**plan, "item1": "x" * 81}).status_code == 400
+    assert admin.post("/today/todos", data={**plan, "csrf_token": "wrong"}).status_code == 400
+    mark = {"csrf_token": token, "todo_date": day, "position": "1", "state": "done"}
+    assert admin.post("/today/todos/mark", data={**mark, "position": "9"}).status_code == 400
+    assert admin.post("/today/todos/mark", data={**mark, "state": "maybe"}).status_code == 400
+    assert admin.post("/today/todos/mark", data={**mark, "csrf_token": "wrong"}).status_code == 400
+    assert _query(app_env, "SELECT COUNT(*) FROM todos") == [(0,)]
+
+
+def test_todo_writes_need_a_login(client, app_env):
+    for path in ("/today/todos", "/today/todos/mark"):
+        r = client.post(path, data={"csrf_token": "x"})
+        assert r.status_code in (303, 307, 401, 403)
+    assert _query(app_env, "SELECT COUNT(*) FROM todos") == [(0,)]
 

@@ -17,6 +17,9 @@ MAX_AMOUNT = 1_000_000
 TRACKER_DAYS = 7
 TREND_WEEKS = 8
 TREND_MONTHS = 6
+TODO_COUNT = 3
+TODO_MAX_LEN = 80
+_TODO_STATES = {"done": 1, "not": 0, "clear": None}
 
 
 def local_today() -> date:
@@ -130,9 +133,68 @@ def _hours(value: float) -> str:
     return f"{value:g}h"
 
 
-def week_rows(today: date, records: list[dict], selected: date) -> list[dict]:
-    """The last seven days, newest first, with the three tracked values for each."""
+def validate_plan(plan_date: str, texts: list[str], today: date) -> tuple[str, list[str]]:
+    """A day's list as typed: from the oldest tracker day up to tomorrow, at most
+    TODO_COUNT items, each trimmed to single spaces. Blank entries stay blank."""
+    day = parse_iso_date(plan_date)
+    if not today - timedelta(days=TRACKER_DAYS - 1) <= day <= today + timedelta(days=1):
+        raise ValueError("Date is out of range")
+    if len(texts) != TODO_COUNT:
+        raise ValueError("Invalid list")
+    cleaned = [" ".join((t or "").split()) for t in texts]
+    if any(len(t) > TODO_MAX_LEN for t in cleaned):
+        raise ValueError(f"Keep each item to {TODO_MAX_LEN} characters")
+    return day.isoformat(), cleaned
+
+
+def validate_mark(todo_date: str, position: str, state: str, today: date) -> tuple[str, int, int | None]:
+    """A tap on done / not done. Tomorrow's list cannot be marked yet."""
+    day = parse_iso_date(todo_date)
+    if not today - timedelta(days=TRACKER_DAYS - 1) <= day <= today:
+        raise ValueError("Date is out of range")
+    try:
+        pos = int(position)
+    except (TypeError, ValueError):
+        raise ValueError("Invalid item")
+    if not 1 <= pos <= TODO_COUNT or state not in _TODO_STATES:
+        raise ValueError("Invalid item")
+    return day.isoformat(), pos, _TODO_STATES[state]
+
+
+def plan_fields(todos: list[dict]) -> list[str]:
+    """The TODO_COUNT text boxes for a day, pre-filled with what is saved."""
+    by_position = {t["position"]: t["text"] for t in todos}
+    return [by_position.get(i, "") for i in range(1, TODO_COUNT + 1)]
+
+
+def todo_cell(todos: list[dict]) -> str:
+    """One day in the 7-day table: done of planned, '?' while nothing is marked, '' with no list."""
+    if not todos:
+        return ""
+    if all(t["done"] is None for t in todos):
+        return f"?/{len(todos)}"
+    return f"{sum(1 for t in todos if t['done'])}/{len(todos)}"
+
+
+def todo_score(todos: list[dict]) -> dict:
+    """Done out of marked, over whatever days `todos` covers. Unmarked items are
+    left out, so a day nobody looked at does not read as a failure."""
+    marked = [t for t in todos if t["done"] is not None]
+    done = sum(1 for t in marked if t["done"])
+    return {
+        "done": done,
+        "marked": len(marked),
+        "pct": round(done / len(marked) * 100) if marked else None,
+    }
+
+
+def week_rows(today: date, records: list[dict], selected: date,
+              todos: list[dict] | None = None) -> list[dict]:
+    """The last seven days, newest first, with the three tracked values and the to-do count for each."""
     by_date = {r["date"]: r for r in records}
+    todos_by_date: dict[str, list[dict]] = {}
+    for t in todos or []:
+        todos_by_date.setdefault(t["date"], []).append(t)
     rows = []
     for i in range(TRACKER_DAYS):
         d = today - timedelta(days=i)
@@ -145,6 +207,7 @@ def week_rows(today: date, records: list[dict], selected: date) -> list[dict]:
             "exercise": _hours(rec["exercise_hours"]) if rec else "",
             "drinks": str(rec["drinks"]) if rec else "",
             "tv": _hours(rec["tv_hours"]) if rec else "",
+            "todo": todo_cell(todos_by_date.get(d.isoformat(), [])),
         })
     return rows
 

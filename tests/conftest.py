@@ -21,6 +21,7 @@ _DB_MODULES = [
     "app.models.expenses",
     "app.models.gallery",
     "app.models.health",
+    "app.models.todos",
     "app.models.wealth",
     "app.routes.admin",
     "app.routes.auth_routes",

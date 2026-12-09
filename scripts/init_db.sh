@@ -48,4 +48,6 @@ if ! sqlite3 "$DB" "PRAGMA table_info(expense_categories);" | grep -q "discretio
     sqlite3 "$DB" < "$SCRIPT_DIR/../migrations/013_today_budget.sql"
 fi
 
+sqlite3 "$DB" < "$SCRIPT_DIR/../migrations/014_today_todos.sql"
+
 echo "Database initialisation complete."
