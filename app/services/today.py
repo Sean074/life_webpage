@@ -312,8 +312,12 @@ def month_history(today: date, budget: float | None, spend_between) -> list[dict
     return rows
 
 
-def health_choices(record: dict | None) -> list[dict]:
-    """The three button groups, each with the option to pre-select (None when the day is unlogged)."""
+def health_choices(record: dict | None, workout_hours: float | None = None) -> list[dict]:
+    """The three button groups, each with the option to pre-select (None when the day is unlogged).
+
+    `workout_hours` pre-selects exercise on an unlogged day when a workout was finished.
+    """
+    unlogged = {"exercise_hours": workout_hours}
     groups = [
         ("exercise_hours", "Exercise", EXERCISE_OPTIONS),
         ("drinks", "Drinks", DRINK_OPTIONS),
@@ -324,7 +328,7 @@ def health_choices(record: dict | None) -> list[dict]:
             "name": name,
             "label": label,
             "options": [{"value": v, "label": text} for v, text in options],
-            "current": snap(record[name], options) if record else None,
+            "current": snap(record[name], options) if record else unlogged.get(name),
         }
         for name, label, options in groups
     ]

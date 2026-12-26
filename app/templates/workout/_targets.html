@@ -1,0 +1,26 @@
+{# Collapsed form for editing a workout's targets. #}
+{% macro targets_form(key, workout, items, csrf_token, max_sets, max_amount, first_label, second_label, note) %}
+<details class="admin-panel">
+  <summary>Edit targets</summary>
+  <p class="meta">{{ note }}</p>
+  <form method="post" action="/workout/{{ key }}/targets">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <table class="workout-targets">
+      <thead><tr><th>Exercise</th><th>{{ first_label }}</th><th>{{ second_label }}</th></tr></thead>
+      <tbody>
+        {% for ex in items %}
+        <tr>
+          <td>{{ ex.name }}{% if workout.kind == 'sets' %} <span class="meta">({{ ex.unit }})</span>{% endif %}</td>
+          <td><input type="number" inputmode="numeric" name="first_{{ ex.slug }}" value="{{ ex.target[0] }}" required
+                     min="{{ 0 if workout.kind == 'sets' else 1 }}" max="{{ max_sets if workout.kind == 'sets' else max_amount }}"
+                     aria-label="{{ ex.name }}: {{ first_label }}"></td>
+          <td><input type="number" inputmode="numeric" name="second_{{ ex.slug }}" value="{{ ex.target[1] }}" required
+                     min="1" max="{{ max_amount }}" aria-label="{{ ex.name }}: {{ second_label }}"></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <button type="submit" class="btn btn-primary today-submit">save targets</button>
+  </form>
+</details>
+{% endmacro %}

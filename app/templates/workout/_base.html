@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ workout.name }} — Sean O'Meara{% endblock %}
+
+{% block content %}
+<h1>Workout</h1>
+<p class="workout-tabs">
+  {% for k, w in workouts.items() %}
+  <a href="/workout/{{ k }}" class="btn{% if k == key %} btn-primary{% endif %}"{% if k == key %} aria-current="page"{% endif %}>{{ w.name }}</a>
+  {% endfor %}
+</p>
+<p class="meta">{{ day_label }}</p>
+{% block workout %}{% endblock %}
+<script src="{{ static_url('js/workout.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "workout/_base.html" %}
+{% from "workout/_figure.html" import draw %}
+{% from "workout/_targets.html" import targets_form %}
+
+{% block workout %}
+{% if not cards %}<p class="meta">Every exercise is switched off. Turn some on under Edit targets.</p>{% endif %}
+{% for ex in cards %}
+<section class="workout-card" id="{{ ex.slug }}">
+  <h2>{{ ex.name }}</h2>
+  <p class="workout-target">{% if ex.sets %}{{ ex.sets }} &times; {{ ex.amount }} {{ ex.unit }}{% else %}switched off{% endif %}</p>
+  {{ draw(ex.figure, ex.name) }}
+  <p class="meta">{{ ex.cue }}</p>
+
+  {% if user.role == 'admin' %}
+  <form method="post" action="/workout/{{ key }}/set" class="workout-sets" data-done="{{ ex.done }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="day" value="{{ day }}">
+    <input type="hidden" name="exercise" value="{{ ex.slug }}">
+    {% for n in range(1, ex.buttons + 1) %}
+    <button type="submit" name="sets" value="{{ n - 1 if n == ex.done else n }}" data-set="{{ n }}"
+            class="todo-mark{% if n <= ex.done %} on{% endif %}" aria-pressed="{{ 'true' if n <= ex.done else 'false' }}">set {{ n }}</button>
+    {% endfor %}
+  </form>
+  {% else %}
+  <p>{{ ex.done }} of {{ ex.sets }} sets done</p>
+  {% endif %}
+
+  <p class="workout-timer" data-rest="{{ rest_seconds }}" hidden>
+    {% if ex.unit == 'seconds' %}<button type="button" class="btn" data-start="{{ ex.amount }}">start {{ ex.amount }}s</button>{% endif %}
+    <button type="button" class="btn" data-start="{{ rest_seconds }}" data-label="rest">rest {{ rest_seconds }}s</button>
+    <span class="workout-clock" role="timer"></span>
+  </p>
+</section>
+{% endfor %}
+
+{% if user.role == 'admin' %}
+<section id="finish">
+  {% if finished %}
+  <p class="success">Workout finished. It counts as 30 minutes of exercise on <a href="/today">Today</a>.</p>
+  {% else %}
+  <form method="post" action="/workout/{{ key }}/finish">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="day" value="{{ day }}">
+    <button type="submit" class="btn btn-primary today-submit" id="finish-button"{% if not any_done %} disabled{% endif %}>finish workout</button>
+  </form>
+  <p class="meta">Tap a set as you finish it; tap the last one again to undo. Finishing adds 30 minutes of exercise to Today.</p>
+  {% endif %}
+</section>
+{{ targets_form(key, workout, items, csrf_token, max_sets, max_amount, 'Sets', 'Target',
+                'Set the sets to 0 to take an exercise off the page.') }}
+{% endif %}
+
+{% if history %}
+<h2>Recent workouts</h2>
+<table class="week-table">
+  <thead><tr><th>Day</th><th class="numeric">Exercises</th><th class="numeric">Sets</th></tr></thead>
+  <tbody>
+    {% for row in history %}
+    <tr><td>{{ row.label }}</td><td class="numeric">{{ row.exercises }}</td><td class="numeric">{{ row.sets }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

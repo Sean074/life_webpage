@@ -23,6 +23,7 @@ _DB_MODULES = [
     "app.models.health",
     "app.models.todos",
     "app.models.wealth",
+    "app.models.workouts",
     "app.routes.admin",
     "app.routes.auth_routes",
 ]
