@@ -264,15 +264,32 @@ The job is a LaunchAgent, so it only runs while that user is logged in on the Ma
 #### Restoring from a backup
 
 1. Identify the backup date to restore from: `ls /var/lib/dokploy/volumes/life-data/backups/`
-2. Copy the desired file into `/app/data/` inside the container:
+2. Restore the database through SQLite, inside the container:
    ```bash
-   docker exec <container-id> cp /app/data/backups/YYYY-MM-DD/app.db /app/data/app.db
+   docker exec <container-id> sqlite3 /app/data/app.db ".restore '/app/data/backups/YYYY-MM-DD/app.db'"
    ```
+   **Do not `cp` a backup over `app.db` while the app is running.** The database uses WAL mode, so a leftover `app.db-wal` can hide the restored data without any error (reproduced in the 26 Dec 2026 drill).
+
    To restore blog posts as well:
    ```bash
    docker exec <container-id> cp -R /app/data/backups/YYYY-MM-DD/posts/. /app/data/posts/
    ```
 3. Restart the container: Dokploy UI → application → **Restart**
+
+#### Rebuilding from the Mac mini snapshot (VPS lost)
+
+Everything on the volume except the live `app.db` is in the snapshot; the database comes from its newest dated copy. On a machine that can reach the Mac mini:
+
+```bash
+rsync -a mac-mini:Backups/life/latest/ restore/
+cp "restore/backups/$(ls restore/backups | sort | tail -1)/app.db" restore/app.db
+```
+
+`cp` is safe here because `restore/` is a new directory with no running app. To check it locally, build the image and run it with `-v "$(pwd)/restore:/app/data"` and a new `SECRET_KEY`. To restore a new server, follow the first-deploy steps, copy `restore/` to the new volume before the first **Deploy**, and skip `create_user.py` (users are in the database).
+
+Not in Git or the snapshots, so set these again by hand: the Dokploy environment (`SECRET_KEY`, `HTTPS_ONLY=true`, `APP_TIMEZONE`), the domain and DNS record, the nightly cron, and the Mac mini's SSH key and `LIFE_BACKUP_SOURCE`. A new `SECRET_KEY` only signs everyone out; passwords and 2FA are stored in the database.
+
+**Local drill, 26 Dec 2026:** a fresh clone, the latest snapshot and an uncached image build (105 tests) took 2 min 18 s. Row counts, pages, gallery images and blog images all checked out. A full rebuild on a new VPS has not been tested.
 
 ---
 
