@@ -16,6 +16,12 @@
            inputmode="numeric" pattern="\d{6}" maxlength="6"
            autocomplete="one-time-code" autofocus>
   </div>
+  <div class="form-row">
+    <label>
+      <input type="checkbox" name="stay" value="1" {% if stay %}checked{% endif %}>
+      Stay logged in on this device <span class="meta">(90 days)</span>
+    </label>
+  </div>
   <button type="submit" class="btn btn-primary">Verify</button>
 </form>
 <p style="margin-top: 1rem; font-size: 0.875rem;">

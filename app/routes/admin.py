@@ -13,13 +13,16 @@ from fastapi.responses import RedirectResponse
 from app.auth import (
     CSRF_COOKIE_NAME,
     _CSRF_COOKIE_KWARGS,
+    clear_session,
     create_session,
     generate_backup_codes,
     hash_backup_code,
     hash_password,
+    is_stay_session,
     require_admin,
     verify_csrf,
     verify_password,
+    verify_totp,
 )
 from app.templates_config import templates
 
@@ -141,7 +144,7 @@ async def account_2fa_confirm(
     if not full_user["totp_secret"]:
         return RedirectResponse("/admin/account", status_code=303)
 
-    if not pyotp.TOTP(full_user["totp_secret"]).verify(code.strip()):
+    if not verify_totp(full_user["totp_secret"], code):
         token = secrets.token_hex(16)
         return _account_response(
             request, user, full_user, token,
@@ -270,10 +273,28 @@ async def account_password_change(
         row = conn.execute(
             "SELECT session_version FROM users WHERE id = ?", (user["id"],)
         ).fetchone()
-        new_version = row["session_version"]
+        new_version = row[0]
     finally:
         conn.close()
 
     response = RedirectResponse("/admin/account?message=password_changed", status_code=303)
-    create_session(response, user["id"], new_version)
+    create_session(response, user["id"], new_version, stay=is_stay_session(request))
+    return response
+
+
+@router.post("/admin/account/logout-all")
+async def account_logout_all(
+    request: Request,
+    user: dict = Depends(require_admin),
+    _csrf: None = Depends(verify_csrf),
+):
+    """End every session for this user, this device included (e.g. after losing a phone)."""
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute("UPDATE users SET session_version = session_version + 1 WHERE id = ?", (user["id"],))
+        conn.commit()
+    finally:
+        conn.close()
+    response = RedirectResponse("/login", status_code=303)
+    clear_session(response)
     return response

@@ -52,6 +52,15 @@
   </form>
 </section>
 
+<section style="max-width: 480px; margin-bottom: 2rem;">
+  <h2>Devices</h2>
+  <p>Lost a phone, or logged in somewhere you shouldn't be? This logs out every device, including this one.</p>
+  <form method="post" action="/admin/account/logout-all">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button type="submit" class="btn">Log out all devices</button>
+  </form>
+</section>
+
 <section style="max-width: 480px;">
   <h2>Two-Factor Authentication</h2>
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
