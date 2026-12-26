@@ -97,6 +97,7 @@ Updated 2026-10-31. Closed items moved to `closed_todo.md`.
   - Rebuild the VPS from scratch using only the Git repo + the latest backup
   - Time it. Document what was missing.
   - **Do this once before there's irreplaceable data on the live server.**
+  - Local half done 2026-12-26 (Mac mini snapshot + fresh clone, see `docs/deploy.md`). Still open: full rebuild on a temporary VPS with a test subdomain.
 - [ ] **Retention policy**
   - Decide and document: keep all expense/wealth history forever, or trim after N years
 
