@@ -15,7 +15,7 @@
     {% for post in recent_posts %}
     <li>
       <a href="/blog/{{ post.slug }}">{{ post.title }}</a>
-      <span class="section-desc"> &mdash; <span class="meta">{{ post.date }}</span></span>
+      <span class="section-desc"> &mdash; <span class="meta">{{ post.date }}{% if post.restricted %} &middot; restricted{% endif %}</span></span>
     </li>
     {% endfor %}
   </ul>

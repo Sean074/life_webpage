@@ -31,19 +31,26 @@ def ensure_posts_dir() -> None:
             shutil.copy2(os.path.join(SEED_DIR, fname), os.path.join(POSTS_DIR, fname))
 
 
+# The delimiters are whole lines, so "---" inside a title cannot end the block early
+# and drop the flags below it (`draft`, `restricted`).
+_FRONTMATTER = re.compile(r"\A---[ \t]*\r?\n(.*?)^---[ \t]*$", re.DOTALL | re.MULTILINE)
+
+
 def _parse_frontmatter(raw: str) -> tuple:
-    if not raw.startswith("---"):
-        return {}, raw
-    parts = raw.split("---", 2)
-    if len(parts) < 3:
+    match = _FRONTMATTER.match(raw)
+    if not match:
         return {}, raw
     fm: dict = {}
-    for line in parts[1].strip().splitlines():
+    for line in match.group(1).strip().splitlines():
         if ":" not in line:
             continue
         key, _, val = line.partition(":")
         fm[key.strip()] = val.strip()
-    return fm, parts[2].strip()
+    return fm, raw[match.end():].strip()
+
+
+def _flag(fm: dict, name: str) -> bool:
+    return fm.get(name, "false").lower() == "true"
 
 
 _ALLOWED_TAGS = {
@@ -171,7 +178,7 @@ def _load_post(path: str, render_body: bool = False) -> Optional[dict]:
         return None
 
     fm, body = _parse_frontmatter(raw)
-    if fm.get("draft", "false").lower() == "true":
+    if _flag(fm, "draft"):
         return None
 
     slug = os.path.basename(path)[:-3]  # strip .md
@@ -183,12 +190,16 @@ def _load_post(path: str, render_body: bool = False) -> Optional[dict]:
         "title": fm.get("title", slug),
         "date": fm.get("date", ""),
         "tags": tags,
+        "restricted": _flag(fm, "restricted"),
         "excerpt": excerpt,
         "body": _render_markdown(body) if render_body else None,
     }
 
 
-def get_all_posts() -> list[dict]:
+# Restricted posts are for logged-in users only. Every read below leaves them out unless
+# the caller passes include_restricted=True, so forgetting to ask hides a post, not leaks it.
+
+def get_all_posts(include_restricted: bool = False) -> list[dict]:
     if not os.path.isdir(POSTS_DIR):
         return []
     posts = []
@@ -196,29 +207,58 @@ def get_all_posts() -> list[dict]:
         if not fname.endswith(".md"):
             continue
         post = _load_post(os.path.join(POSTS_DIR, fname))
-        if post:
+        if post and (include_restricted or not post["restricted"]):
             posts.append(post)
     posts.sort(key=lambda p: p["date"], reverse=True)
     return posts
 
 
-def get_recent_posts(n: int = 3) -> list[dict]:
-    return get_all_posts()[:n]
+def get_recent_posts(n: int = 3, include_restricted: bool = False) -> list[dict]:
+    return get_all_posts(include_restricted)[:n]
 
 
-def get_post(slug: str) -> Optional[dict]:
+def get_post(slug: str, include_restricted: bool = False) -> Optional[dict]:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
         return None
     path = os.path.join(POSTS_DIR, f"{slug}.md")
-    return _load_post(path, render_body=True)
+    post = _load_post(path, render_body=True)
+    if post and post["restricted"] and not include_restricted:
+        return None
+    return post
 
 
-def search_posts(query: str) -> list[dict]:
+def image_is_restricted(name: str) -> bool:
+    """True when a restricted post uses this image and no published public post does.
+
+    An image that no post uses stays public, as does one shared with a public post.
+    """
+    if not os.path.isdir(POSTS_DIR):
+        return False
+    restricted = False
+    for fname in os.listdir(POSTS_DIR):
+        if not fname.endswith(".md"):
+            continue
+        try:
+            with open(os.path.join(POSTS_DIR, fname), encoding="utf-8") as f:
+                raw = f.read()
+        except OSError:
+            continue
+        if name.lower() not in raw.lower():
+            continue
+        fm, _ = _parse_frontmatter(raw)
+        if _flag(fm, "restricted"):
+            restricted = True
+        elif not _flag(fm, "draft"):
+            return False
+    return restricted
+
+
+def search_posts(query: str, include_restricted: bool = False) -> list[dict]:
     q = query.lower().strip()
     if not q:
         return []
     results = []
-    for post in get_all_posts():
+    for post in get_all_posts(include_restricted):
         if (
             q in post["title"].lower()
             or q in post["excerpt"].lower()
@@ -228,7 +268,7 @@ def search_posts(query: str) -> list[dict]:
     return results
 
 
-def create_post(slug: str, title: str, date: str, tags: str, body: str) -> None:
+def create_post(slug: str, title: str, date: str, tags: str, body: str, restricted: bool = False) -> None:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
         raise ValueError(f"Invalid slug: {slug!r}")
     os.makedirs(POSTS_DIR, exist_ok=True)
@@ -236,7 +276,7 @@ def create_post(slug: str, title: str, date: str, tags: str, body: str) -> None:
     if os.path.exists(path):
         raise FileExistsError(slug)
     tags_clean = ", ".join(t.strip() for t in tags.split(",") if t.strip())
-    content = f"---\ntitle: {title}\ndate: {date}\ntags: {tags_clean}\ndraft: false\n---\n\n{body}"
+    content = f"---\ntitle: {title}\ndate: {date}\ntags: {tags_clean}\ndraft: false\nrestricted: {str(restricted).lower()}\n---\n\n{body}"
     with open(path, "w", encoding="utf-8") as f:
         f.write(content)
 
@@ -257,12 +297,13 @@ def get_post_raw(slug: str) -> Optional[dict]:
         "title": fm.get("title", slug),
         "date": fm.get("date", ""),
         "tags": fm.get("tags", ""),
-        "draft": fm.get("draft", "false").lower() == "true",
+        "draft": _flag(fm, "draft"),
+        "restricted": _flag(fm, "restricted"),
         "body": body,
     }
 
 
-def update_post(slug: str, title: str, date: str, tags: str, body: str, draft: bool) -> None:
+def update_post(slug: str, title: str, date: str, tags: str, body: str, draft: bool, restricted: bool) -> None:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", slug):
         raise ValueError(f"Invalid slug: {slug!r}")
     path = os.path.join(POSTS_DIR, f"{slug}.md")
@@ -270,7 +311,7 @@ def update_post(slug: str, title: str, date: str, tags: str, body: str, draft: b
         raise FileNotFoundError(f"Post not found: {slug!r}")
     tags_clean = ", ".join(t.strip() for t in tags.split(",") if t.strip())
     draft_val = "true" if draft else "false"
-    content = f"---\ntitle: {title}\ndate: {date}\ntags: {tags_clean}\ndraft: {draft_val}\n---\n\n{body}"
+    content = f"---\ntitle: {title}\ndate: {date}\ntags: {tags_clean}\ndraft: {draft_val}\nrestricted: {str(restricted).lower()}\n---\n\n{body}"
     with open(path, "w", encoding="utf-8") as f:
         f.write(content)
 

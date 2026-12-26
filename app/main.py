@@ -17,7 +17,7 @@ from app.models import wealth as wealth_model
 from app.services import wealth as wealth_svc
 from app.routes.admin import router as admin_router
 from app.routes.auth_routes import router as auth_router
-from app.routes.blog import router as blog_router
+from app.routes.blog import BlogMedia, router as blog_router
 from app.routes.gallery import router as gallery_router
 from app.routes.expenses import router as expenses_router
 from app.routes.wealth import router as wealth_router
@@ -53,7 +53,7 @@ app = FastAPI(lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=_ROOT / "app" / "static"), name="static")
 # check_dir=False: the directory is created in lifespan(), which runs after this module is imported.
 app.mount("/art", StaticFiles(directory=_IMAGES_DIR, check_dir=False), name="art")
-app.mount(blog_images.URL_PREFIX, StaticFiles(directory=blog_images.IMAGES_DIR, check_dir=False), name="blog-media")
+app.mount(blog_images.URL_PREFIX, BlogMedia(directory=blog_images.IMAGES_DIR, check_dir=False), name="blog-media")
 app.include_router(admin_router)
 app.include_router(auth_router)
 app.include_router(blog_router)
@@ -99,9 +99,10 @@ async def healthz():
 
 @app.get("/")
 async def index(request: Request):
+    user = get_current_user(request)
     return templates.TemplateResponse(request, "index.html", {
-        "user": get_current_user(request),
+        "user": user,
         "active": "home",
-        "recent_posts": get_recent_posts(3),
+        "recent_posts": get_recent_posts(3, include_restricted=bool(user)),
         "show_margin_gallery": True,
     })
