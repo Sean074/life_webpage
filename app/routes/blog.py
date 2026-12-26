@@ -3,6 +3,8 @@ import secrets
 
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.auth import (
     CSRF_COOKIE_NAME,
@@ -20,18 +22,32 @@ from app.templates_config import templates
 router = APIRouter()
 
 
+class BlogMedia(StaticFiles):
+    """Serves /blog-media/. An image used only by restricted posts is a 404 unless logged in."""
+
+    async def get_response(self, path, scope):
+        restricted = blog_svc.image_is_restricted(path.rsplit("/", 1)[-1])
+        if restricted and not get_current_user(Request(scope)):
+            raise StarletteHTTPException(status_code=404)
+        response = await super().get_response(path, scope)
+        if restricted:
+            # Browsers may keep a copy but must check back first, so logging out takes effect.
+            response.headers["Cache-Control"] = "private, no-cache"
+        return response
+
+
 @router.get("/blog", response_class=HTMLResponse)
 async def blog_index(request: Request):
     user = get_current_user(request)
     q_param = request.query_params.get("q")  # None if not present, "" if ?q=
     if q_param is None:
-        posts = blog_svc.get_recent_posts(3)
+        posts = blog_svc.get_recent_posts(3, include_restricted=bool(user))
         query = None
     elif q_param.strip():
-        posts = blog_svc.search_posts(q_param)
+        posts = blog_svc.search_posts(q_param, include_restricted=bool(user))
         query = q_param
     else:
-        posts = blog_svc.get_all_posts()
+        posts = blog_svc.get_all_posts(include_restricted=bool(user))
         query = ""
     return templates.TemplateResponse(request, "blog/index.html", {
         "user": user,
@@ -65,6 +81,7 @@ async def blog_new_post(
     date_str: str = Form(...),
     tags: str = Form(""),
     body: str = Form(...),
+    restricted: str = Form(""),
     csrf_token: str = Form(...),
 ):
     errors: dict = {}
@@ -83,7 +100,8 @@ async def blog_new_post(
             "active": "blog",
             "csrf_token": new_csrf,
             "errors": errors,
-            "values": {"title": title, "slug": slug, "date": date_str, "tags": tags, "body": body},
+            "values": {"title": title, "slug": slug, "date": date_str, "tags": tags, "body": body,
+                       "restricted": bool(restricted)},
             "today": today_service.local_today().isoformat(),
         }, status_code=422)
         resp.set_cookie(CSRF_COOKIE_NAME, new_csrf, **_CSRF_COOKIE_KWARGS)
@@ -91,7 +109,7 @@ async def blog_new_post(
 
     post_date = date_str or today_service.local_today().isoformat()
     try:
-        blog_svc.create_post(slug_clean, title.strip(), post_date, tags, body.strip())
+        blog_svc.create_post(slug_clean, title.strip(), post_date, tags, body.strip(), restricted=bool(restricted))
     except FileExistsError:
         errors["slug"] = "A post with this slug already exists."
         new_csrf = secrets.token_hex(16)
@@ -100,7 +118,8 @@ async def blog_new_post(
             "active": "blog",
             "csrf_token": new_csrf,
             "errors": errors,
-            "values": {"title": title, "slug": slug, "date": date_str, "tags": tags, "body": body},
+            "values": {"title": title, "slug": slug, "date": date_str, "tags": tags, "body": body,
+                       "restricted": bool(restricted)},
             "today": today_service.local_today().isoformat(),
         }, status_code=422)
         resp.set_cookie(CSRF_COOKIE_NAME, new_csrf, **_CSRF_COOKIE_KWARGS)
@@ -165,6 +184,7 @@ async def blog_edit_post(
     tags: str = Form(""),
     body: str = Form(...),
     draft: str = Form(""),
+    restricted: str = Form(""),
     csrf_token: str = Form(...),
 ):
     errors: dict = {}
@@ -182,12 +202,13 @@ async def blog_edit_post(
             "post": post,
             "csrf_token": new_csrf,
             "errors": errors,
-            "values": {"title": title, "date": date_str, "tags": tags, "body": body, "draft": bool(draft)},
+            "values": {"title": title, "date": date_str, "tags": tags, "body": body, "draft": bool(draft),
+                       "restricted": bool(restricted)},
         }, status_code=422)
         resp.set_cookie(CSRF_COOKIE_NAME, new_csrf, **_CSRF_COOKIE_KWARGS)
         return resp
 
-    blog_svc.update_post(slug, title.strip(), date_str, tags, body.strip(), draft=bool(draft))
+    blog_svc.update_post(slug, title.strip(), date_str, tags, body.strip(), draft=bool(draft), restricted=bool(restricted))
     return RedirectResponse(f"/blog/{slug}", status_code=303)
 
 
@@ -205,7 +226,7 @@ async def blog_delete_post(
 @router.get("/blog/{slug}", response_class=HTMLResponse)
 async def blog_post(slug: str, request: Request):
     user = get_current_user(request)
-    post = blog_svc.get_post(slug)
+    post = blog_svc.get_post(slug, include_restricted=bool(user))
     if post is None:
         return templates.TemplateResponse(request, "blog/post.html", {
             "user": user,

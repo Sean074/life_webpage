@@ -1,7 +1,8 @@
 """Images embedded in blog posts.
 
 Uploaded from the post editor, stored on the data volume beside the posts, and
-served publicly from /blog-media/. Every upload is re-encoded, which strips
+served from /blog-media/ (login needed when only restricted posts use the image;
+see BlogMedia in app/routes/blog.py). Every upload is re-encoded, which strips
 EXIF metadata (including GPS position) and anything hidden in the file.
 """
 from __future__ import annotations
@@ -28,7 +29,7 @@ _FORMATS = {
 
 
 def save_image(file_bytes: bytes) -> str:
-    """Validate, shrink and store an uploaded image. Returns its public URL."""
+    """Validate, shrink and store an uploaded image. Returns its URL."""
     if not file_bytes:
         raise ValueError("No image was sent.")
     if len(file_bytes) > MAX_FILE_BYTES:

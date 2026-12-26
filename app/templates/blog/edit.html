@@ -42,6 +42,13 @@
     </div>
 
     <div class="form-row">
+      <label>
+        <input type="checkbox" name="restricted" value="1" {% if (values and values.restricted) or (not values and post.restricted) %}checked{% endif %}>
+        Restricted <span class="meta">(only visible when logged in)</span>
+      </label>
+    </div>
+
+    <div class="form-row">
       <button type="submit" class="btn btn-primary">Save changes</button>
     </div>
   </form>

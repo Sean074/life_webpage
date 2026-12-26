@@ -11,7 +11,7 @@
       <p class="meta"><a href="/blog">&larr; Blog</a></p>
       <h1>{{ post.title }}</h1>
       <p class="post-meta meta">
-        {{ post.date }}
+        {{ post.date }}{% if post.restricted %} &middot; restricted{% endif %}
         {% if post.tags %}
           &middot;
           {% for tag in post.tags %}

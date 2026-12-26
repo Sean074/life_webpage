@@ -41,6 +41,13 @@
     {% include "blog/_editor.html" %}
 
     <div class="form-row">
+      <label>
+        <input type="checkbox" name="restricted" value="1" {% if values and values.restricted %}checked{% endif %}>
+        Restricted <span class="meta">(only visible when logged in)</span>
+      </label>
+    </div>
+
+    <div class="form-row">
       <button type="submit" class="btn btn-primary">Publish post</button>
     </div>
   </form>

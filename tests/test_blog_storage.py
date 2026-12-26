@@ -33,7 +33,7 @@ def test_redeploy_keeps_site_changes(monkeypatch, tmp_path):
 
     # what the site does between deploys
     blog.create_post("written-on-site", "Written on site", "2026-02-02", "x", "Body")
-    blog.update_post("hello", "Hello edited", "2026-01-01", "a", "Edited body", draft=False)
+    blog.update_post("hello", "Hello edited", "2026-01-01", "a", "Edited body", draft=False, restricted=False)
 
     # a deploy: the seed is fresh from git (even with a new post), the volume is as it was
     (seed / "new-in-git.md").write_text("---\ntitle: New\ndate: 2026-03-03\n---\n\nBody")
