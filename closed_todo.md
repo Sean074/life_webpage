@@ -113,6 +113,12 @@ Completed tasks moved from `todo.md`. Ordered by phase then approximate completi
 - [x] **Archive Hetzner legacy scripts**
   - Deleted `scripts/deploy.sh` and `scripts/server_setup.sh` 2026-05-30.
 
+- [x] **Delete `docs/render_standard.md`** — 2026-10-21
+  - It described the old per-DB files and a Render deployment; deployment is Dokploy (`docs/deploy.md`).
+
+- [x] **OpenTelemetry security update** — 2026-12-26
+  - `opentelemetry-api` 1.45.1 → 1.45.2 (PR #32), closing Dependabot alerts 44 and 45.
+
 ---
 
 ## Phase 3 — Usability
@@ -132,6 +138,25 @@ Completed tasks moved from `todo.md`. Ordered by phase then approximate completi
 
 - [x] **Uptime monitoring** — 2026-12-09
   - UptimeRobot monitor (free plan) on `/healthz` every 5 minutes with email alerts; shows Up and the test alert was sent. No code change: `/healthz` already runs a database query. Documented in `docs/deploy.md` under "Uptime monitoring", along with `APP_TIMEZONE` in the environment step.
+
+- [x] **Projects showcase page** — closed 2026-12-26
+  - `/projects` lists sloads, ATMOS, 2D Flutter and Russian Atelier Year from a registry in `app/routes/projects.py`, and is in the public nav. Tags, status and repo links were not built; they stay in `todo.md` as "Projects page extras".
+
+- [x] **Restricted blog posts** — 2026-12-26
+  - A checkbox in the editor hides a post, and images used only by restricted posts, from logged-out visitors (PR #33).
+
+- [x] **Stay logged in on a device** — 2026-12-26
+  - Opt-in 90-day session on the 2FA page, "Log out all devices" on the Account page, and a fix for the password change failing after it saved (PR #34).
+
+- [x] **Workout page** — 2026-12-26
+  - `/workout`: general core with set tracking and timers, and a rated 60-second fitness test (PR #35).
+
+---
+
+## Phase 4 — Once it's live
+
+- [x] **Restore drill, local half** — 2026-12-26
+  - Fresh clone plus the latest Mac mini snapshot, running in 2 min 18 s. Replaced the unsafe `cp` restore step and documented recovery (PR #31). The full rebuild on a new VPS stays in `todo.md`.
 
 ---
 
