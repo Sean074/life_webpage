@@ -56,4 +56,6 @@ if ! sqlite3 "$DB" "PRAGMA table_info(wealth_projection_params);" | grep -q "|ca
     sqlite3 "$DB" < "$SCRIPT_DIR/../migrations/016_wealth_cash_pension_tax.sql"
 fi
 
+sqlite3 "$DB" < "$SCRIPT_DIR/../migrations/017_workouts.sql"
+
 echo "Database initialisation complete."

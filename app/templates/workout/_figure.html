@@ -1,0 +1,14 @@
+{# One exercise drawing. `figure` is a list of frames from services/workout_figures.py. #}
+{% macro draw(figure, name) %}
+<svg class="workout-figure" viewBox="0 0 {{ figure|length * 130 - 10 }} 100" role="img" aria-label="Drawing: {{ name }}">
+  {% for f in figure %}
+  <g transform="translate({{ loop.index0 * 130 }} 0)">
+    {% if f.floor %}<polyline class="fig-floor" points="0,93 120,93"/>{% endif %}
+    {% for p in f.props %}<polyline class="fig-prop" points="{{ p }}"/>{% endfor %}
+    {% for p in f.ghost %}<polyline class="fig-ghost" points="{{ p }}"/>{% endfor %}
+    {% for p in f.lines %}<polyline class="fig-body" points="{{ p }}"/>{% endfor %}
+    <circle class="fig-head" cx="{{ f.head[0] }}" cy="{{ f.head[1] }}" r="8"/>
+  </g>
+  {% endfor %}
+</svg>
+{% endmacro %}

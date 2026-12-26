@@ -1205,3 +1205,63 @@ th.num {
   grid-template-columns: 1fr;
   max-width: 50rem;
 }
+
+/* ── Workout ─────────────────────────────────────── */
+.workout-figure {
+  display: block;
+  width: 100%;
+  max-width: 340px;
+  margin: 0.75rem 0;
+}
+
+.workout-figure polyline,
+.workout-figure circle {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.workout-figure .fig-body { stroke-width: 4; }
+.workout-figure .fig-head { stroke-width: 3; fill: var(--bg); }
+.workout-figure .fig-floor { stroke: var(--border); stroke-width: 1; }
+.workout-figure .fig-prop { stroke: var(--muted); stroke-width: 3; }
+.workout-figure .fig-ghost { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 4 5; }
+
+.workout-tabs,
+.workout-sets,
+.workout-timer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.workout-timer[hidden] { display: none; }
+
+.workout-tabs { margin: 1rem 0 0.75rem; }
+
+.workout-tabs ~ .meta,
+.workout-card > .meta,
+.workout-timer { margin-bottom: 1rem; }
+
+.workout-card {
+  border-top: 1px solid var(--border);
+  padding-top: 1.5rem;
+  margin-bottom: 1.5rem;
+  scroll-margin-top: 48px;
+}
+
+.workout-target { font-weight: 600; }
+
+.workout-sets { margin-bottom: 0.75rem; }
+
+.workout-clock {
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.workout-targets input {
+  width: 5rem;
+}

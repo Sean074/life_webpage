@@ -1,0 +1,59 @@
+{% extends "workout/_base.html" %}
+{% from "workout/_figure.html" import draw %}
+{% from "workout/_targets.html" import targets_form %}
+
+{% block workout %}
+<p>As many good reps as you can in {{ test_seconds }} seconds. Rest fully between exercises.</p>
+
+<form method="post" action="/workout/{{ key }}/results">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <input type="hidden" name="day" value="{{ day }}">
+  {% for ex in cards %}
+  <section class="workout-card" id="{{ ex.slug }}">
+    <h2>{{ ex.name }}</h2>
+    {{ draw(ex.figure, ex.name) }}
+    <p class="meta">{{ ex.cue }}</p>
+    <p class="workout-timer" hidden>
+      <button type="button" class="btn" data-start="{{ test_seconds }}" data-lead="3">start {{ test_seconds }}s</button>
+      <span class="workout-clock" role="timer"></span>
+    </p>
+    {% if user.role == 'admin' %}
+    <div class="form-row">
+      <label for="result-{{ ex.slug }}">Reps</label>
+      <input type="number" id="result-{{ ex.slug }}" name="result_{{ ex.slug }}" class="today-amount"
+             inputmode="numeric" min="0" max="{{ max_amount }}" step="1" value="{{ ex.result if ex.result is not none else '' }}">
+    </div>
+    {% endif %}
+    {% if ex.result is not none %}<p>{{ ex.result }} reps: <strong>{{ ex.rating }}</strong></p>{% endif %}
+    <p class="meta">poor under {{ ex.good }} &middot; good {{ ex.good }}&ndash;{{ ex.excellent - 1 }} &middot; excellent {{ ex.excellent }}+{% if ex.previous is not none %} &middot; last time {{ ex.previous }}{% endif %}</p>
+  </section>
+  {% endfor %}
+  {% if user.role == 'admin' %}
+  <button type="submit" class="btn btn-primary today-submit">save results</button>
+  <p class="meta">Leave a box empty if you skipped it. Saving adds 30 minutes of exercise to Today.</p>
+  {% endif %}
+</form>
+
+{% if user.role == 'admin' %}
+{{ targets_form(key, workout, items, csrf_token, max_sets, max_amount, 'Good from', 'Excellent from',
+                'Anything below good is rated poor. The starting numbers are rough, so set your own.') }}
+{% endif %}
+
+{% if history %}
+<h2>Results</h2>
+<div class="table-scroll">
+<table class="week-table">
+  <thead><tr><th>Day</th>{% for ex in items %}<th class="numeric">{{ ex.name }}</th>{% endfor %}</tr></thead>
+  <tbody>
+    {% for row in history %}
+    <tr>
+      <td>{{ row.label }}</td>
+      {% for c in row.cells %}<td class="numeric">{% if c %}{{ c.amount }}<br><span class="meta">{{ c.rating }}</span>{% else %}&ndash;{% endif %}</td>{% endfor %}
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+<p class="meta">Rated against the current targets.</p>
+{% endif %}
+{% endblock %}

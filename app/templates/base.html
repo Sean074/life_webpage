@@ -22,6 +22,7 @@
       <a href="/gallery"{% if active == 'gallery' %} class="active"{% endif %}>Gallery</a>
       {% if user %}
         <a href="/today"{% if active == 'today' %} class="active"{% endif %}>Today</a>
+        <a href="/workout/core"{% if active == 'workout' %} class="active"{% endif %}>Workout</a>
         {% if user.role == 'admin' %}
           <a href="/gallery/upload"{% if active == 'gallery_upload' %} class="active"{% endif %}>Upload</a>
         {% endif %}

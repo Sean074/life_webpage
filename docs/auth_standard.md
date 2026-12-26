@@ -94,7 +94,7 @@ async def index(request: Request):
 |------------|-----------|---------|
 | Public read | None (`get_current_user` for nav context) | `GET /gallery`, `GET /projects` |
 | Mixed read | None; pass `include_restricted=bool(user)` to the blog service | `GET /`, `GET /blog`, `GET /blog/<slug>`, `/blog-media/` (restricted posts and their images are a 404 to anonymous visitors) |
-| Restricted read | `require_auth` | `GET /expenses`, `GET /wealth`, `GET /health` |
+| Restricted read | `require_auth` | `GET /expenses`, `GET /wealth`, `GET /health`, `GET /workout/<type>` |
 | Admin write | `require_admin` | `POST /blog/new`, `POST /gallery/upload`, `POST /expenses/transactions` |
 | Auth endpoints | Neither | `GET /login`, `POST /login`, `GET /logout` |
 

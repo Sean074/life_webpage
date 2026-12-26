@@ -9,7 +9,9 @@ from app.auth import CSRF_COOKIE_NAME, _CSRF_COOKIE_KWARGS, require_admin, requi
 from app.models import expenses as expenses_model
 from app.models import health as health_model
 from app.models import todos as todos_model
+from app.models import workouts as workouts_model
 from app.services import today as today_service
+from app.services import workout as workout_service
 from app.templates_config import templates
 
 router = APIRouter(prefix="/today")
@@ -53,7 +55,9 @@ async def today_index(request: Request, date: Optional[str] = None,
         "month_total": expenses_model.get_month_total(today.year, today.month),
         "categories": expenses_model.get_categories(active_only=True),
         "day_transactions": expenses_model.get_transactions_on(day.isoformat()),
-        "health_choices": today_service.health_choices(health_model.get_record(day.isoformat())),
+        "health_choices": today_service.health_choices(
+            health_model.get_record(day.isoformat()),
+            workout_service.EXERCISE_HOURS if workouts_model.finished_on(day.isoformat()) else None),
         "day_todos": day_todos,
         "day_plan": today_service.plan_fields(day_todos),
         "tomorrow": tomorrow,

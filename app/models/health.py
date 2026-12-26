@@ -136,3 +136,14 @@ def upsert_core(date: str, exercise_hours: float, drinks: int, tv_hours: float) 
         conn.commit()
     finally:
         conn.close()
+
+
+def raise_exercise(date: str, hours: float) -> None:
+    """Bring a logged day's exercise up to `hours`. Never lowers it, and never creates a record."""
+    conn = _connect()
+    try:
+        conn.execute("UPDATE health_records SET exercise_hours = ? WHERE date = ? AND exercise_hours < ?",
+                     (hours, date, hours))
+        conn.commit()
+    finally:
+        conn.close()
