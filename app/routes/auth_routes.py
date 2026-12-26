@@ -7,7 +7,6 @@ from typing import Optional
 from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import RedirectResponse
 
-import pyotp
 
 from app.auth import (
     CSRF_COOKIE_NAME,
@@ -17,6 +16,7 @@ from app.auth import (
     create_session,
     get_current_user,
     verify_backup_code,
+    verify_totp,
     verify_csrf,
     verify_password,
     verify_pending_2fa,
@@ -170,6 +170,7 @@ async def login_2fa_get(request: Request):
 async def login_2fa_post(
     request: Request,
     code: str = Form(...),
+    stay: str = Form(""),
     csrf_token: str = Form(...),
     _csrf: None = Depends(verify_csrf),
 ):
@@ -181,6 +182,7 @@ async def login_2fa_post(
             "user": None,
             "active": "login",
             "csrf_token": new_token,
+            "stay": bool(stay),
             "error": "Too many failed attempts. Try again in a minute.",
         }, status_code=429)
         resp.set_cookie(CSRF_COOKIE_NAME, new_token, httponly=False, samesite="lax")
@@ -194,20 +196,21 @@ async def login_2fa_post(
     if not user or not user["totp_enabled"] or not user["totp_secret"]:
         return RedirectResponse("/login", status_code=303)
 
-    if not pyotp.TOTP(user["totp_secret"]).verify(code.strip()):
+    if not verify_totp(user["totp_secret"], code):
         _record_failure(ip)
         new_token = secrets.token_hex(16)
         resp = templates.TemplateResponse(request, "login_totp.html", {
             "user": None,
             "active": "login",
             "csrf_token": new_token,
+            "stay": bool(stay),
             "error": "! Invalid code. Try again.",
         }, status_code=401)
         resp.set_cookie(CSRF_COOKIE_NAME, new_token, httponly=False, samesite="lax")
         return resp
 
     response = RedirectResponse("/", status_code=303)
-    create_session(response, user["id"], user["session_version"])
+    create_session(response, user["id"], user["session_version"], stay=bool(stay))
     response.delete_cookie(PENDING_2FA_COOKIE)
     response.delete_cookie(CSRF_COOKIE_NAME)
     return response

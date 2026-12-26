@@ -21,7 +21,8 @@ Roles are stored in the `users` table (`role TEXT CHECK(role IN ('admin', 'user'
 Sessions use a signed cookie (`itsdangerous.TimestampSigner`). The cookie stores a signed user ID, not the full user object. On each request, `get_current_user` verifies the signature and fetches the user row from the database.
 
 - Cookie name: `session`
-- Max age: 7 days
+- Max age: 7 days, or 90 days when "Stay logged in on this device" is ticked on the 2FA page. The long limit is marked inside the signed value and enforced on the server. It is offered only after a 2FA code, never for a password-only or backup-code login.
+- Ending sessions: the cookie carries the user's `session_version`. Changing the password, or **Log out all devices** on the Account page, increases it, which ends every existing session.
 - Flags: `httponly=True`, `samesite="lax"`
 - Secret: `SECRET_KEY` env var (required in production — never use the default)
 
@@ -34,7 +35,8 @@ Sessions use a signed cookie (`itsdangerous.TimestampSigner`). The cookie stores
 | `get_current_user(request)` | Returns `{"id", "username", "role"}` or `None`. Use when auth is optional (public pages that show different UI for logged-in users). |
 | `require_auth` | FastAPI `Depends()`. Returns the user dict or redirects to `/login` (307). Use on all restricted-page GET routes. |
 | `require_admin` | FastAPI `Depends(require_auth)`. Returns the user dict or returns 403. Use on all write/mutate routes. |
-| `create_session(response, user_id)` | Sets the signed session cookie on a response. Call after successful login. |
+| `create_session(response, user_id, session_version, stay=False)` | Sets the signed session cookie on a response. Call after successful login. `stay=True` gives the 90-day session. |
+| `verify_totp(secret, code)` | Checks a 2FA code, allowing 30 seconds either side. Use instead of calling `pyotp` directly. |
 | `clear_session(response)` | Deletes the session cookie. Call on logout. |
 | `hash_password(plain)` | Returns a bcrypt hash. Use when creating/updating users. |
 | `verify_password(plain, hashed)` | Returns bool. Use during login credential check. |
